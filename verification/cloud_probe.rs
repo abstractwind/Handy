@@ -19,4 +19,10 @@ mod tests {
         let input = "alpha\n\n  \nbeta\n\t\ngamma\n";
         assert_eq!(count_nonblank_lines(input), 3);
     }
+
+    #[test]
+    fn crlf_unicode_whitespace_and_final_line_without_newline() {
+        let input = "alpha\r\n\u{00A0}\r\nbeta";
+        assert_eq!(count_nonblank_lines(input), 2);
+    }
 }
