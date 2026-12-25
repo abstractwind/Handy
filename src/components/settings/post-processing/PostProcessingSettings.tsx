@@ -231,11 +231,7 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
       prompts,
       draftName,
       isCreating ? null : selectedPromptId,
-    ) &&
-      !(
-        isCreating &&
-        findReusablePrompt(prompts, draftName, draftText)
-      ),
+    ) && !(isCreating && findReusablePrompt(prompts, draftName, draftText)),
   );
 
   const focusNameField = () => {
@@ -330,7 +326,8 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
   const hasPrompts = prompts.length > 0;
   const isDirty = isPromptDraftDirty(draftName, draftText, selectedPrompt);
   const canSaveDraft =
-    Boolean(normalizePromptName(draftName) && draftText.trim()) && !nameConflict;
+    Boolean(normalizePromptName(draftName) && draftText.trim()) &&
+    !nameConflict;
 
   return (
     <SettingContainer

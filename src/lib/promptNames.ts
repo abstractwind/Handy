@@ -45,7 +45,8 @@ export function findReusablePrompt(
   if (!key) return undefined;
   return prompts.find(
     (prompt) =>
-      promptNameKey(prompt.name) === key && promptBodiesMatch(prompt.prompt, body),
+      promptNameKey(prompt.name) === key &&
+      promptBodiesMatch(prompt.prompt, body),
   );
 }
 
@@ -56,7 +57,6 @@ export function isPromptDraftDirty(
 ): boolean {
   if (!selected) return false;
   return (
-    normalizePromptName(draftName) !== selected.name ||
-    draftText.trim() !== selected.prompt.trim()
+    draftName !== selected.name || draftText.trim() !== selected.prompt.trim()
   );
 }

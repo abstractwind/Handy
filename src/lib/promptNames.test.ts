@@ -18,10 +18,7 @@ assert.equal(promptNamesMatch("Alpha Prompt", "  alpha   prompt "), true);
 assert.equal(promptBodiesMatch("  Body A  ", "Body A"), true);
 assert.equal(promptBodiesMatch("Body A", "body A"), false);
 
-assert.equal(
-  findNameConflict(prompts, "  ALPHA   PROMPT ")?.id,
-  "a",
-);
+assert.equal(findNameConflict(prompts, "  ALPHA   PROMPT ")?.id, "a");
 assert.equal(findNameConflict(prompts, "Beta Prompt", "b"), undefined);
 assert.equal(
   findReusablePrompt(prompts, "alpha prompt", "  Body A  ")?.id,
@@ -29,17 +26,15 @@ assert.equal(
 );
 assert.equal(findReusablePrompt(prompts, "alpha prompt", "Other"), undefined);
 
-assert.equal(
-  isPromptDraftDirty("ALPHA Prompt", "Body A", prompts[0]),
-  true,
-);
+assert.equal(isPromptDraftDirty("ALPHA Prompt", "Body A", prompts[0]), true);
 assert.equal(
   isPromptDraftDirty("Alpha Prompt", "Body A changed", prompts[0]),
   true,
 );
 assert.equal(
   isPromptDraftDirty("  Alpha   Prompt  ", "Body A", prompts[0]),
-  false,
+  true,
 );
+assert.equal(isPromptDraftDirty("Alpha Prompt", "Body A", prompts[0]), false);
 
 console.log("promptNames: all assertions passed");
