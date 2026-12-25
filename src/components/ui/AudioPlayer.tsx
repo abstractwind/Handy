@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { Play, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { arrowKeyToSeekDirection, seekByArrowKey } from "./audioSeek";
 
 const revokeBlobSource = (src: string | null) => {
   if (src?.startsWith("blob:")) URL.revokeObjectURL(src);
@@ -279,6 +280,33 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setIsDragging(true);
   };
 
+  const handleSliderKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const direction = arrowKeyToSeekDirection(e.key);
+    if (!direction) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+    const audio = audioRef.current;
+    const mediaDuration =
+      duration > 0
+        ? duration
+        : audio && Number.isFinite(audio.duration)
+          ? audio.duration
+          : 0;
+    if (mediaDuration <= 0) return;
+
+    e.preventDefault();
+    const now =
+      audio && Number.isFinite(audio.currentTime)
+        ? audio.currentTime
+        : currentTime;
+    const next = seekByArrowKey(now, mediaDuration, direction);
+    dragTimeRef.current = next;
+    setCurrentTime(next);
+    if (audio) {
+      audio.currentTime = next;
+    }
+  };
+
   const formatTime = (time: number): string => {
     if (!isFinite(time)) return "0:00";
 
@@ -330,6 +358,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           step="0.01"
           value={currentTime}
           onChange={handleSeek}
+          onKeyDown={handleSliderKeyDown}
           onMouseDown={handleSliderMouseDown}
           onTouchStart={handleSliderTouchStart}
           className={`flex-1 h-1 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-logo-primary ${progressPercent >= 99.5 ? "[&::-webkit-slider-thumb]:translate-x-0.5 [&::-moz-range-thumb]:translate-x-0.5" : ""}`}
