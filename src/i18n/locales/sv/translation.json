@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Sök språk",
     "addAnother": "Lägg till ett till",
+    "clear": "Rensa sökningen",
     "remove": "Ta bort {{language}}",
     "alreadyAdded_one": "{{languages}} är redan tillagt.",
     "alreadyAdded_other": "{{languages}} är redan tillagda."

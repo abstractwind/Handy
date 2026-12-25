@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Søg efter sprog",
     "addAnother": "Tilføj et til",
+    "clear": "Ryd søgning",
     "remove": "Fjern {{language}}",
     "alreadyAdded_one": "{{languages}} er allerede tilføjet.",
     "alreadyAdded_other": "{{languages}} er allerede tilføjet."

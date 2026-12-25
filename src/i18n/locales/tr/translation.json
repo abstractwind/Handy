@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Dil ara",
     "addAnother": "Başka ekle",
+    "clear": "Aramayı temizle",
     "remove": "{{language}} dilini kaldır",
     "alreadyAdded_one": "{{languages}} zaten ekli.",
     "alreadyAdded_other": "{{languages}} zaten ekli."

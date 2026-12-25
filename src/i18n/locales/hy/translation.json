@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Որոնել լեզուներ",
     "addAnother": "Ավելացնել ևս մեկը",
+    "clear": "Մաքրել որոնումը",
     "remove": "Հեռացնել {{language}}",
     "alreadyAdded_one": "{{languages}} լեզուն արդեն ավելացված է։",
     "alreadyAdded_other": "{{languages}} լեզուներն արդեն ավելացված են։"

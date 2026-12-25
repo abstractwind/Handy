@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "搜尋語言",
     "addAnother": "新增其他語言",
+    "clear": "清除搜尋",
     "remove": "移除{{language}}",
     "alreadyAdded_one": "已新增{{languages}}。",
     "alreadyAdded_other": "已新增{{languages}}。"

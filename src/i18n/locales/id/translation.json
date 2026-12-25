@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Cari bahasa",
     "addAnother": "Tambah lagi",
+    "clear": "Bersihkan pencarian",
     "remove": "Hapus {{language}}",
     "alreadyAdded_one": "{{languages}} sudah ditambahkan.",
     "alreadyAdded_other": "{{languages}} sudah ditambahkan."

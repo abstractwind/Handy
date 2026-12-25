@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Rechercher des langues",
     "addAnother": "Ajouter une autre",
+    "clear": "Effacer la recherche",
     "remove": "Retirer {{language}}",
     "alreadyAdded_one": "{{languages}} est déjà ajoutée.",
     "alreadyAdded_other": "{{languages}} sont déjà ajoutées."

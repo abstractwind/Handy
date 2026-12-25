@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "언어 검색",
     "addAnother": "추가",
+    "clear": "검색 지우기",
     "remove": "{{language}} 삭제",
     "alreadyAdded_one": "{{languages}}은(는) 이미 추가되었습니다.",
     "alreadyAdded_other": "{{languages}}은(는) 이미 추가되었습니다."

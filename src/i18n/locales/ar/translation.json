@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "البحث عن اللغات",
     "addAnother": "إضافة أخرى",
+    "clear": "مسح البحث",
     "remove": "إزالة {{language}}",
     "alreadyAdded_one": "{{languages}} مُضافة بالفعل.",
     "alreadyAdded_other": "{{languages}} مُضافة بالفعل."

@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "ค้นหาภาษา",
     "addAnother": "เพิ่มอีกภาษา",
+    "clear": "ล้างการค้นหา",
     "remove": "ลบภาษา {{language}}",
     "alreadyAdded_one": "ภาษา{{languages}} อยู่ในรายการอยู่แล้ว",
     "alreadyAdded_other": "ภาษา{{languages}} อยู่ในรายการอยู่แล้ว"

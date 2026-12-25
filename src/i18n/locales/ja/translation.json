@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "言語を検索",
     "addAnother": "ほかを追加",
+    "clear": "検索をクリア",
     "remove": "{{language}} を削除",
     "alreadyAdded_one": "{{languages}} はすでに追加されています。",
     "alreadyAdded_other": "{{languages}} はすでに追加されています。"

@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "भाषाएं खोजें",
     "addAnother": "एक और जोड़ें",
+    "clear": "खोज मिटाएं",
     "remove": "{{language}} हटाएं",
     "alreadyAdded_one": "{{languages}} पहले से जुड़ी है.",
     "alreadyAdded_other": "{{languages}} पहले से जुड़ी हैं."

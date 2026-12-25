@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Hledat jazyky",
     "addAnother": "Přidat další",
+    "clear": "Vymazat hledání",
     "remove": "Odebrat: {{language}}",
     "alreadyAdded_one": "{{languages}} je již přidán.",
     "alreadyAdded_other": "{{languages}} jsou již přidány."

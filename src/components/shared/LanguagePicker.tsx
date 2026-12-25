@@ -244,15 +244,22 @@ export const LanguageSearchField: React.FC<{
   inputClassName?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   "aria-expanded"?: boolean;
+  /** Welcome-only: a mouse click clears the query and keeps the caret in the search. */
+  clearable?: boolean;
 }> = ({
   picker,
   className = "",
   inputClassName = "",
   onKeyDown = picker.onKeyDown,
   "aria-expanded": expanded,
+  clearable = false,
 }) => {
   const { t } = useTranslation();
   const { languages, inputRef } = picker;
+  const clearQuery = () => {
+    picker.setQuery("");
+    inputRef.current?.focus({ preventScroll: true });
+  };
   return (
     // Not a <label>: it would hand clicks to the first chip, which removes it.
     <div
@@ -287,6 +294,20 @@ export const LanguageSearchField: React.FC<{
         onKeyDown={onKeyDown}
         className={`h-[30px] flex-1 border-0 bg-transparent px-[8px] text-text outline-none placeholder:text-ink-3 ${inputClassName}`}
       />
+      {clearable && picker.query && (
+        <button
+          type="button"
+          aria-label={t("languagePicker.clear")}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            clearQuery();
+          }}
+          className="grid size-[28px] shrink-0 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-line hover:text-text"
+        >
+          <RemoveIcon />
+        </button>
+      )}
     </div>
   );
 };

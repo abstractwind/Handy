@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Nyelvek keresése",
     "addAnother": "Másik hozzáadása",
+    "clear": "Keresés törlése",
     "remove": "Eltávolítás: {{language}}",
     "alreadyAdded_one": "Már hozzáadva: {{languages}}.",
     "alreadyAdded_other": "Már hozzáadva: {{languages}}."

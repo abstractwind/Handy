@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Talen zoeken",
     "addAnother": "Nog een toevoegen",
+    "clear": "Zoekopdracht wissen",
     "remove": "{{language}} verwijderen",
     "alreadyAdded_one": "{{languages}} is al toegevoegd.",
     "alreadyAdded_other": "{{languages}} zijn al toegevoegd."

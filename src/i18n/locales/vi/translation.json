@@ -301,6 +301,7 @@
   "languagePicker": {
     "search": "Tìm kiếm ngôn ngữ",
     "addAnother": "Thêm ngôn ngữ khác",
+    "clear": "Xóa tìm kiếm",
     "remove": "Xóa {{language}}",
     "alreadyAdded_one": "Đã thêm {{languages}} rồi.",
     "alreadyAdded_other": "Đã thêm {{languages}} rồi."

@@ -107,6 +107,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ progress, onContinue }) => {
             picker={picker}
             className="border-b border-line"
             inputClassName="min-w-[120px] text-body"
+            clearable
           />
           <div
             role="group"
