@@ -590,7 +590,8 @@
         "placeholder": "단어 추가",
         "add": "추가",
         "remove": "{{word}} 제거",
-        "duplicate": "\"{{word}}\"이(가) 이미 존재합니다"
+        "duplicate": "\"{{word}}\"이(가) 이미 존재합니다",
+        "tooLong": "정리 후 {{limit}}자를 넘습니다. 줄인 다음 추가하세요."
       },
       "voiceActivityDetection": {
         "title": "음성 활동 감지",

@@ -590,7 +590,8 @@
         "placeholder": "Tambahkan kata",
         "add": "Tambah",
         "remove": "Hapus {{word}}",
-        "duplicate": "\"{{word}}\" sudah ada"
+        "duplicate": "\"{{word}}\" sudah ada",
+        "tooLong": "Setelah dibersihkan, kata ini lebih dari {{limit}} karakter. Perpendek untuk menambahkannya."
       },
       "voiceActivityDetection": {
         "title": "Deteksi Aktivitas Suara",

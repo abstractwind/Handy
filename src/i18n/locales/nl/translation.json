@@ -590,7 +590,8 @@
         "placeholder": "Woord toevoegen",
         "add": "Toevoegen",
         "remove": "{{word}} verwijderen",
-        "duplicate": "\"{{word}}\" bestaat al"
+        "duplicate": "\"{{word}}\" bestaat al",
+        "tooLong": "Na opschonen is dit woord langer dan {{limit}} tekens. Maak het korter om het toe te voegen."
       },
       "voiceActivityDetection": {
         "title": "Spraakactiviteitsdetectie (VAD)",

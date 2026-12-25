@@ -590,7 +590,8 @@
         "placeholder": "Szó hozzáadása",
         "add": "Hozzáadás",
         "remove": "Eltávolítás: {{word}}",
-        "duplicate": "„{{word}}” már szerepel a listában"
+        "duplicate": "„{{word}}” már szerepel a listában",
+        "tooLong": "Tisztítás után ez a szó hosszabb {{limit}} karakternél. Rövidítse le a hozzáadáshoz."
       },
       "voiceActivityDetection": {
         "title": "Hangaktivitás-észlelés",

@@ -590,7 +590,8 @@
         "placeholder": "新增詞彙",
         "add": "新增",
         "remove": "刪除 {{word}}",
-        "duplicate": "「{{word}}」已存在"
+        "duplicate": "「{{word}}」已存在",
+        "tooLong": "正規化後超過 {{limit}} 個字元。請縮短後再新增。"
       },
       "voiceActivityDetection": {
         "title": "語音活動偵測",

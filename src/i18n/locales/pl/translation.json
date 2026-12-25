@@ -590,7 +590,8 @@
         "placeholder": "Dodaj słowo",
         "add": "Dodaj",
         "remove": "Usuń {{word}}",
-        "duplicate": "\"{{word}}\" już istnieje"
+        "duplicate": "\"{{word}}\" już istnieje",
+        "tooLong": "Po oczyszczeniu to słowo ma więcej niż {{limit}} znaków. Skróć je, aby dodać."
       },
       "voiceActivityDetection": {
         "title": "Wykrywanie aktywności głosowej",

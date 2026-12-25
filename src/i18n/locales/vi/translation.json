@@ -590,7 +590,8 @@
         "placeholder": "Thêm một từ",
         "add": "Thêm",
         "remove": "Xóa {{word}}",
-        "duplicate": "\"{{word}}\" đã tồn tại"
+        "duplicate": "\"{{word}}\" đã tồn tại",
+        "tooLong": "Sau khi chuẩn hóa, từ này dài hơn {{limit}} ký tự. Hãy rút ngắn để thêm."
       },
       "voiceActivityDetection": {
         "title": "Phát hiện hoạt động giọng nói",

@@ -590,7 +590,8 @@
         "placeholder": "Přidat slovo",
         "add": "Přidat",
         "remove": "Odebrat {{word}}",
-        "duplicate": "\"{{word}}\" již existuje"
+        "duplicate": "\"{{word}}\" již existuje",
+        "tooLong": "Po vyčištění má toto slovo více než {{limit}} znaků. Zkraťte ho, abyste ho mohli přidat."
       },
       "voiceActivityDetection": {
         "title": "Detekce hlasové aktivity",

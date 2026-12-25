@@ -590,7 +590,8 @@
         "placeholder": "הוסף מילה",
         "add": "הוסף",
         "remove": "הסר את {{word}}",
-        "duplicate": "\"{{word}}\" כבר קיימת"
+        "duplicate": "\"{{word}}\" כבר קיימת",
+        "tooLong": "לאחר הניקוי המילה ארוכה מ־{{limit}} תווים. קצרו אותה כדי להוסיף."
       },
       "voiceActivityDetection": {
         "title": "זיהוי פעילות קולית",

@@ -590,7 +590,8 @@
         "placeholder": "Lägg till ett ord",
         "add": "Lägg till",
         "remove": "Ta bort {{word}}",
-        "duplicate": "\"{{word}}\" finns redan"
+        "duplicate": "\"{{word}}\" finns redan",
+        "tooLong": "Efter rensning är ordet längre än {{limit}} tecken. Korta det för att lägga till."
       },
       "voiceActivityDetection": {
         "title": "Röstaktivitetsdetektering",

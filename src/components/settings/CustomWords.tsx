@@ -6,28 +6,31 @@ import { isComposingKeyEvent } from "../../lib/utils/keyboard";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
 import { SettingContainer } from "../ui/SettingContainer";
+import {
+  CUSTOM_WORD_MAX_LENGTH,
+  customWordInputState,
+} from "./customWordInput";
 
 interface CustomWordsProps {
   descriptionMode?: "inline" | "tooltip";
   grouped?: boolean;
 }
 
-const normalizeCustomWord = (word: string) =>
-  word
-    .replace(/[<>"']/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-
 export const CustomWords: React.FC<CustomWordsProps> = React.memo(
   ({ descriptionMode = "tooltip", grouped = false }) => {
     const { t } = useTranslation();
     const { getSetting, updateSetting, isUpdating } = useSettings();
     const [newWord, setNewWord] = useState("");
+    const [isComposing, setIsComposing] = useState(false);
     const customWords = getSetting("custom_words") || [];
-    const normalizedWord = normalizeCustomWord(newWord);
+    const { normalizedWord, canAdd, showTooLongHint } = customWordInputState(
+      newWord,
+      isComposing,
+    );
+    const tooLongHintId = "custom-word-too-long";
 
     const handleAddWord = () => {
-      if (normalizedWord && normalizedWord.length <= 50) {
+      if (canAdd) {
         if (customWords.includes(normalizedWord)) {
           notify({
             title: t("settings.advanced.customWords.duplicate", {
@@ -49,7 +52,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
     };
 
     const handleKeyPress = (e: React.KeyboardEvent) => {
-      if (isComposingKeyEvent(e.nativeEvent)) return;
+      if (isComposingKeyEvent(e.nativeEvent) || isComposing) return;
       if (e.key === "Enter") {
         e.preventDefault();
         handleAddWord();
@@ -64,29 +67,45 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
           descriptionMode={descriptionMode}
           grouped={grouped}
         >
-          <div className="flex items-center gap-2">
-            <Input
-              type="text"
-              className="max-w-40"
-              value={newWord}
-              onChange={(e) => setNewWord(e.target.value)}
-              onKeyDown={handleKeyPress}
-              placeholder={t("settings.advanced.customWords.placeholder")}
-              variant="compact"
-              disabled={isUpdating("custom_words")}
-            />
-            <Button
-              onClick={handleAddWord}
-              disabled={
-                !normalizedWord ||
-                normalizedWord.length > 50 ||
-                isUpdating("custom_words")
-              }
-              variant="primary"
-              size="md"
-            >
-              {t("settings.advanced.customWords.add")}
-            </Button>
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex items-center gap-2">
+              <Input
+                type="text"
+                className="max-w-40"
+                value={newWord}
+                onChange={(e) => setNewWord(e.target.value)}
+                onKeyDown={handleKeyPress}
+                onCompositionStart={() => setIsComposing(true)}
+                onCompositionEnd={(e) => {
+                  setIsComposing(false);
+                  setNewWord(e.currentTarget.value);
+                }}
+                placeholder={t("settings.advanced.customWords.placeholder")}
+                variant="compact"
+                disabled={isUpdating("custom_words")}
+                aria-invalid={showTooLongHint}
+                aria-describedby={showTooLongHint ? tooLongHintId : undefined}
+              />
+              <Button
+                onClick={handleAddWord}
+                disabled={!canAdd || isUpdating("custom_words")}
+                variant="primary"
+                size="md"
+              >
+                {t("settings.advanced.customWords.add")}
+              </Button>
+            </div>
+            {showTooLongHint && (
+              <p
+                id={tooLongHintId}
+                role="alert"
+                className="max-w-64 text-end text-xs text-error"
+              >
+                {t("settings.advanced.customWords.tooLong", {
+                  limit: CUSTOM_WORD_MAX_LENGTH,
+                })}
+              </p>
+            )}
           </div>
         </SettingContainer>
         {customWords.length > 0 && (

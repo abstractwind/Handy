@@ -590,7 +590,8 @@
         "placeholder": "添加词汇",
         "add": "添加",
         "remove": "删除 {{word}}",
-        "duplicate": "\"{{word}}\" 已存在"
+        "duplicate": "\"{{word}}\" 已存在",
+        "tooLong": "规范化后超过 {{limit}} 个字符。请缩短后再添加。"
       },
       "voiceActivityDetection": {
         "title": "语音活动检测",

@@ -590,7 +590,8 @@
         "placeholder": "أضف كلمة",
         "add": "إضافة",
         "remove": "إزالة {{word}}",
-        "duplicate": "\"{{word}}\" موجود بالفعل"
+        "duplicate": "\"{{word}}\" موجود بالفعل",
+        "tooLong": "بعد التنظيف تتجاوز هذه الكلمة {{limit}} حرفًا. اختصرها لإضافتها."
       },
       "voiceActivityDetection": {
         "title": "كشف النشاط الصوتي",

@@ -590,7 +590,8 @@
         "placeholder": "Afegiu una paraula",
         "add": "Afegiu",
         "remove": "Suprimiu {{word}}",
-        "duplicate": "«{{word}}» ja existeix"
+        "duplicate": "«{{word}}» ja existeix",
+        "tooLong": "Després de netejar-la, aquesta paraula supera {{limit}} caràcters. Escurceu-la per afegir-la."
       },
       "voiceActivityDetection": {
         "title": "Detecció d'activitat de veu",

@@ -590,7 +590,8 @@
         "placeholder": "Kelime ekle",
         "add": "Ekle",
         "remove": "{{word}} Kaldır",
-        "duplicate": "\"{{word}}\" zaten mevcut"
+        "duplicate": "\"{{word}}\" zaten mevcut",
+        "tooLong": "Temizlendikten sonra bu sözcük {{limit}} karakterden uzun. Eklemek için kısaltın."
       },
       "voiceActivityDetection": {
         "title": "Ses Etkinliği Algılama",

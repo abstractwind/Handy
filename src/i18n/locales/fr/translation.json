@@ -590,7 +590,8 @@
         "placeholder": "Ajouter un mot",
         "add": "Ajouter",
         "remove": "Supprimer {{word}}",
-        "duplicate": "\"{{word}}\" existe déjà"
+        "duplicate": "\"{{word}}\" existe déjà",
+        "tooLong": "Après nettoyage, ce mot dépasse {{limit}} caractères. Raccourcissez-le pour l'ajouter."
       },
       "voiceActivityDetection": {
         "title": "Détection d'activité vocale (VAD)",

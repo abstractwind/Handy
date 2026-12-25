@@ -590,7 +590,8 @@
         "placeholder": "Tilføj et ord",
         "add": "Tilføj",
         "remove": "Fjern {{word}}",
-        "duplicate": "\"{{word}}\" findes allerede"
+        "duplicate": "\"{{word}}\" findes allerede",
+        "tooLong": "Efter rensning er ordet længere end {{limit}} tegn. Forkort det for at tilføje det."
       },
       "voiceActivityDetection": {
         "title": "Stemmeaktivitetsdetektion",

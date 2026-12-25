@@ -590,7 +590,8 @@
         "placeholder": "Add a word",
         "add": "Add",
         "remove": "Remove {{word}}",
-        "duplicate": "\"{{word}}\" already exists"
+        "duplicate": "\"{{word}}\" already exists",
+        "tooLong": "After cleanup this word is longer than {{limit}} characters. Shorten it to add it."
       },
       "voiceActivityDetection": {
         "title": "Voice Activity Detection",
