@@ -689,7 +689,9 @@
         "createPrompt": "Create Prompt",
         "cancel": "Cancel",
         "selectToEdit": "Select a prompt above to view and edit its details.",
-        "createFirst": "Click 'Create New Prompt' above to create your first post-processing prompt."
+        "createFirst": "Click 'Create New Prompt' above to create your first post-processing prompt.",
+        "nameConflict": "A prompt with this name already exists.",
+        "reusedExisting": "That prompt already exists. The existing one is now selected."
       }
     },
     "history": {

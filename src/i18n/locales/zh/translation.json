@@ -689,7 +689,9 @@
         "createPrompt": "创建提示词",
         "cancel": "取消",
         "selectToEdit": "选择上方的提示词以查看和编辑其详细信息。",
-        "createFirst": "点击上方的「创建新提示词」来创建您的第一个后处理提示词。"
+        "createFirst": "点击上方的「创建新提示词」来创建您的第一个后处理提示词。",
+        "nameConflict": "已有同名提示词。",
+        "reusedExisting": "该提示词已存在，已选中现有项。"
       }
     },
     "history": {

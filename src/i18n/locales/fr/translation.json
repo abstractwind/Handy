@@ -689,7 +689,9 @@
         "createPrompt": "Créer le prompt",
         "cancel": "Annuler",
         "selectToEdit": "Sélectionnez un prompt ci-dessus pour voir et modifier ses détails.",
-        "createFirst": "Cliquez sur 'Créer un nouveau prompt' ci-dessus pour créer votre premier prompt de post-traitement."
+        "createFirst": "Cliquez sur 'Créer un nouveau prompt' ci-dessus pour créer votre premier prompt de post-traitement.",
+        "nameConflict": "Une invite portant ce nom existe déjà.",
+        "reusedExisting": "Cette invite existe déjà. L'existante est maintenant sélectionnée."
       }
     },
     "history": {

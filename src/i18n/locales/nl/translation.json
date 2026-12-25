@@ -689,7 +689,9 @@
         "createPrompt": "Prompt maken",
         "cancel": "Annuleren",
         "selectToEdit": "Selecteer hierboven een prompt om de details te bekijken en te bewerken.",
-        "createFirst": "Klik hierboven op 'Nieuwe prompt maken' om je eerste naverwerkingsprompt aan te maken."
+        "createFirst": "Klik hierboven op 'Nieuwe prompt maken' om je eerste naverwerkingsprompt aan te maken.",
+        "nameConflict": "Er bestaat al een prompt met deze naam.",
+        "reusedExisting": "Die prompt bestaat al. De bestaande is nu geselecteerd."
       }
     },
     "history": {

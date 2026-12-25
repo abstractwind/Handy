@@ -1,7 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { RefreshCcw } from "lucide-react";
 import { commands, type PostProcessApiFormat } from "@/bindings";
+import {
+  findNameConflict,
+  findReusablePrompt,
+  isPromptDraftDirty,
+  normalizePromptName,
+} from "@/lib/promptNames";
+import { submitCreatePrompt, submitUpdatePrompt } from "@/lib/promptSubmit";
+import { notify } from "@/stores/noticeStore";
 
 import { Alert } from "../../ui/Alert";
 import {
@@ -188,6 +196,7 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [draftText, setDraftText] = useState("");
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   const prompts = getSetting("post_process_prompts") || [];
   const selectedPromptId = getSetting("post_process_selected_prompt_id") || "";
@@ -217,37 +226,76 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
     setIsCreating(false);
   };
 
-  const handleCreatePrompt = async () => {
-    if (!draftName.trim() || !draftText.trim()) return;
+  const nameConflict = Boolean(
+    findNameConflict(
+      prompts,
+      draftName,
+      isCreating ? null : selectedPromptId,
+    ) &&
+      !(
+        isCreating &&
+        findReusablePrompt(prompts, draftName, draftText)
+      ),
+  );
 
-    try {
-      const result = await commands.addPostProcessPrompt(
-        draftName.trim(),
-        draftText.trim(),
-      );
-      if (result.status === "ok") {
-        await refreshSettings();
-        updateSetting("post_process_selected_prompt_id", result.data.id);
-        setIsCreating(false);
-      }
-    } catch (error) {
-      console.error("Failed to create prompt:", error);
+  const focusNameField = () => {
+    nameInputRef.current?.focus();
+  };
+
+  const handleCreatePrompt = async () => {
+    const outcome = await submitCreatePrompt({
+      prompts,
+      draftName,
+      draftText,
+      addPrompt: (name, prompt) => commands.addPostProcessPrompt(name, prompt),
+      refreshSettings,
+      selectPrompt: async (id) => {
+        await updateSetting("post_process_selected_prompt_id", id);
+      },
+      notifyReuse: () => {
+        notify({ title: t("settings.postProcessing.prompts.reusedExisting") });
+      },
+    });
+
+    if (outcome.kind === "blocked") {
+      if (outcome.reason === "conflict") focusNameField();
+      return;
     }
+    if (outcome.kind === "failed") {
+      setDraftName(outcome.state.draftName);
+      setDraftText(outcome.state.draftText);
+      setIsCreating(true);
+      focusNameField();
+      return;
+    }
+    setDraftName(outcome.state.draftName);
+    setDraftText(outcome.state.draftText);
+    setIsCreating(false);
   };
 
   const handleUpdatePrompt = async () => {
-    if (!selectedPromptId || !draftName.trim() || !draftText.trim()) return;
+    const outcome = await submitUpdatePrompt({
+      prompts,
+      selectedPromptId,
+      draftName,
+      draftText,
+      updatePrompt: (id, name, prompt) =>
+        commands.updatePostProcessPrompt(id, name, prompt),
+      refreshSettings,
+    });
 
-    try {
-      await commands.updatePostProcessPrompt(
-        selectedPromptId,
-        draftName.trim(),
-        draftText.trim(),
-      );
-      await refreshSettings();
-    } catch (error) {
-      console.error("Failed to update prompt:", error);
+    if (outcome.kind === "blocked") {
+      if (outcome.reason === "conflict") focusNameField();
+      return;
     }
+    if (outcome.kind === "failed") {
+      setDraftName(outcome.state.draftName);
+      setDraftText(outcome.state.draftText);
+      focusNameField();
+      return;
+    }
+    setDraftName(outcome.state.draftName);
+    setDraftText(outcome.state.draftText);
   };
 
   const handleDeletePrompt = async (promptId: string) => {
@@ -280,10 +328,9 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
   };
 
   const hasPrompts = prompts.length > 0;
-  const isDirty =
-    !!selectedPrompt &&
-    (draftName.trim() !== selectedPrompt.name ||
-      draftText.trim() !== selectedPrompt.prompt.trim());
+  const isDirty = isPromptDraftDirty(draftName, draftText, selectedPrompt);
+  const canSaveDraft =
+    Boolean(normalizePromptName(draftName) && draftText.trim()) && !nameConflict;
 
   return (
     <SettingContainer
@@ -332,6 +379,7 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
                 {t("settings.postProcessing.prompts.promptLabel")}
               </label>
               <Input
+                ref={nameInputRef}
                 type="text"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
@@ -340,6 +388,11 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
                 )}
                 variant="compact"
               />
+              {nameConflict && (
+                <p className="text-xs text-error">
+                  {t("settings.postProcessing.prompts.nameConflict")}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2 flex flex-col">
@@ -366,7 +419,7 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
                 onClick={handleUpdatePrompt}
                 variant="primary"
                 size="md"
-                disabled={!draftName.trim() || !draftText.trim() || !isDirty}
+                disabled={!canSaveDraft || !isDirty}
               >
                 {t("settings.postProcessing.prompts.updatePrompt")}
               </Button>
@@ -399,6 +452,7 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
                 {t("settings.postProcessing.prompts.promptLabel")}
               </label>
               <Input
+                ref={nameInputRef}
                 type="text"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
@@ -407,6 +461,11 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
                 )}
                 variant="compact"
               />
+              {nameConflict && (
+                <p className="text-xs text-error">
+                  {t("settings.postProcessing.prompts.nameConflict")}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2 flex flex-col">
@@ -433,7 +492,7 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
                 onClick={handleCreatePrompt}
                 variant="primary"
                 size="md"
-                disabled={!draftName.trim() || !draftText.trim()}
+                disabled={!canSaveDraft}
               >
                 {t("settings.postProcessing.prompts.createPrompt")}
               </Button>

@@ -689,7 +689,9 @@
         "createPrompt": "Skapa prompt",
         "cancel": "Avbryt",
         "selectToEdit": "Välj en prompt ovan för att visa och redigera dess detaljer.",
-        "createFirst": "Klicka på 'Skapa ny prompt' ovan för att skapa din första prompt för efterbearbetning."
+        "createFirst": "Klicka på 'Skapa ny prompt' ovan för att skapa din första prompt för efterbearbetning.",
+        "nameConflict": "Det finns redan en prompt med det här namnet.",
+        "reusedExisting": "Den prompten finns redan. Den befintliga är nu vald."
       }
     },
     "history": {

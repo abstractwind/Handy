@@ -1172,6 +1172,13 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         store.set("settings", serde_json::to_value(&settings).unwrap());
     }
 
+    if crate::prompt_names::disambiguate_prompt_names(
+        &mut settings.post_process_prompts,
+        settings.post_process_selected_prompt_id.as_deref(),
+    ) {
+        store.set("settings", serde_json::to_value(&settings).unwrap());
+    }
+
     settings
 }
 

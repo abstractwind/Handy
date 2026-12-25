@@ -689,7 +689,9 @@
         "createPrompt": "Prompt létrehozása",
         "cancel": "Mégse",
         "selectToEdit": "Válassz ki fent egy promptot a részleteinek megtekintéséhez és szerkesztéséhez.",
-        "createFirst": "Az első utófeldolgozási promptod létrehozásához kattints fent az „Új prompt létrehozása” gombra."
+        "createFirst": "Az első utófeldolgozási promptod létrehozásához kattints fent az „Új prompt létrehozása” gombra.",
+        "nameConflict": "Már létezik ilyen nevű prompt.",
+        "reusedExisting": "Ez a prompt már létezik. A meglévő lett kiválasztva."
       }
     },
     "history": {

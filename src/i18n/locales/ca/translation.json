@@ -689,7 +689,9 @@
         "createPrompt": "Creeu la indicació",
         "cancel": "Cancel·leu",
         "selectToEdit": "Seleccioneu una indicació more amunt per veure'n i editar-ne els detalls.",
-        "createFirst": "Feu clic a «Creeu una indicació nova» més amunt per crear la primera indicació de postprocessament."
+        "createFirst": "Feu clic a «Creeu una indicació nova» més amunt per crear la primera indicació de postprocessament.",
+        "nameConflict": "Ja existeix una indicació amb aquest nom.",
+        "reusedExisting": "Aquesta indicació ja existeix. S'ha seleccionat l'existent."
       }
     },
     "history": {

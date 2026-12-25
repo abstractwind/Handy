@@ -1252,17 +1252,12 @@ pub fn add_post_process_prompt(
     prompt: String,
 ) -> Result<LLMPrompt, String> {
     let mut settings = settings::get_settings(&app);
-
-    // Generate unique ID using timestamp and random component
-    let id = format!("prompt_{}", chrono::Utc::now().timestamp_millis());
-
-    let new_prompt = LLMPrompt {
-        id: id.clone(),
+    let new_prompt = crate::prompt_names::add_prompt(
+        &mut settings.post_process_prompts,
         name,
         prompt,
-    };
-
-    settings.post_process_prompts.push(new_prompt.clone());
+        chrono::Utc::now().timestamp_millis(),
+    )?;
     settings::write_settings(&app, settings);
 
     Ok(new_prompt)
@@ -1277,19 +1272,14 @@ pub fn update_post_process_prompt(
     prompt: String,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-
-    if let Some(existing_prompt) = settings
-        .post_process_prompts
-        .iter_mut()
-        .find(|p| p.id == id)
-    {
-        existing_prompt.name = name;
-        existing_prompt.prompt = prompt;
-        settings::write_settings(&app, settings);
-        Ok(())
-    } else {
-        Err(format!("Prompt with id '{}' not found", id))
-    }
+    crate::prompt_names::update_prompt(
+        &mut settings.post_process_prompts,
+        &id,
+        name,
+        prompt,
+    )?;
+    settings::write_settings(&app, settings);
+    Ok(())
 }
 
 #[tauri::command]

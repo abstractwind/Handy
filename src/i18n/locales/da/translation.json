@@ -689,7 +689,9 @@
         "createPrompt": "Opret prompt",
         "cancel": "Annuller",
         "selectToEdit": "Vælg en prompt ovenfor for at se og redigere dens detaljer.",
-        "createFirst": "Klik på 'Opret ny prompt' ovenfor for at oprette din første efterbehandlingsprompt."
+        "createFirst": "Klik på 'Opret ny prompt' ovenfor for at oprette din første efterbehandlingsprompt.",
+        "nameConflict": "Der findes allerede en prompt med dette navn.",
+        "reusedExisting": "Den prompt findes allerede. Den eksisterende er nu valgt."
       }
     },
     "history": {
