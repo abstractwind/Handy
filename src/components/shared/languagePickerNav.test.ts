@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { KeyboardEvent } from "react";
 import { languageSearchKeys } from "./LanguagePicker";
 import {
@@ -87,6 +88,20 @@ assert.equal(clampLanguageHighlight(0, 0), 0);
   const composing = keyEvent("ArrowDown", { isComposing: true });
   assert.equal(languageSearchKeys(composing, nav), false);
   assert.deepEqual(moves, [1, -1]);
+}
+
+{
+  const welcome = readFileSync(
+    new URL("../onboarding/screens/Welcome.tsx", import.meta.url),
+    "utf8",
+  );
+  const picker = readFileSync(
+    new URL("./LanguagePicker.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(welcome, /scroll-pb-\[40px\]/);
+  assert.match(welcome, /pb-\[40px\]/);
+  assert.match(picker, /scroll-mb-\[40px\]/);
 }
 
 console.log("languagePickerNav: all assertions passed");
