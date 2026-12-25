@@ -95,6 +95,36 @@ assert(
   "README must separate product E2E as untested",
 );
 assert(readme.includes("不申请权限"), "README must forbid permission requests");
+assert(
+  !readme.includes("--offline"),
+  "README must not use the nonexistent --offline switch",
+);
+assert(
+  readme.includes("--host-resolver-rules"),
+  "README must use a real host-resolver offline switch",
+);
+assert(
+  readme.includes("--disable-background-networking"),
+  "README must disable background networking",
+);
+assert(
+  readme.includes("复制来源：页面上方只读样本块"),
+  "README must name the copy source",
+);
+assert(
+  readme.includes("不要另编替换文本"),
+  "README must forbid a second unspecified paste payload",
+);
+assert(
+  readme.includes("预期为 1"),
+  "README must state the expected paste count",
+);
+assert(
+  /【合成前缀】Handy验收甲\n【合成前缀】Handy验收甲\n中间段：SELECT-ME Bravo 🎯\n【合成后缀】Hello offline\nEnglish line: paste-target\n【合成后缀】Hello offline\nEnglish line: paste-target/.test(
+    readme,
+  ),
+  "README must show the expected text after one paste",
+);
 
 const acceptanceFiles = readdirSync(import.meta.dir);
 for (const name of acceptanceFiles) {

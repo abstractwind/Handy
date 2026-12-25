@@ -19,10 +19,9 @@
 ## 打开方式
 
 1. 使用全新临时目录作为 Chrome 用户配置，不要用日常配置。
-2. 断开或不依赖外网。用真实 Chrome 打开本地文件：
-
-   `acceptance/offline.html`
-
+2. 用真实 Chrome 打开本地文件 `acceptance/offline.html`。本地 `file:` 页面不依赖外网。公开 Chrome 开关清单没有单独的离线开关，不要添加未经列出的参数。用下面两条真实开关阻止远程解析和后台联网：
+   - `--host-resolver-rules=MAP * ~NOTFOUND`：远程主机名解析失败
+   - `--disable-background-networking`：关闭后台网络请求
 3. 关闭后再打开同一文件，确认合成中文、换行、英文和表情仍在。
 4. 不要启动 Handy，不要读取默认用户资料，不申请权限，也不要更改系统权限。
 
@@ -34,7 +33,8 @@ CHROME_USER_DATA="$(mktemp -d /private/tmp/handy-chrome.XXXXXXXX)"
   --user-data-dir="$CHROME_USER_DATA" \
   --no-first-run \
   --disable-sync \
-  --offline \
+  --disable-background-networking \
+  --host-resolver-rules="MAP * ~NOTFOUND" \
   "file:///ABS/PATH/acceptance/offline.html"
 ```
 
@@ -65,17 +65,42 @@ English line: paste-target
 
 ### 3. 复制并粘贴一次
 
-仅当独立验收确认云端 Mac 处于一次性隔离之后，才允许复制纯合成样本并粘贴一次。
+仅当独立验收确认云端 Mac 处于一次性隔离之后，才允许做下面这一次复制和一次粘贴。编码阶段和本页都禁止剪贴板访问。
 
-建议观察：
+1. 确认文本框仍是操作前完整合成样本：
 
-- 先选中中间段，再粘贴事先准备好的另一段纯合成替换文本。
-- 中间段被替换，前后缀仍在。
-- 记录实际写入次数和计数依据（例如粘贴动作次数，而不是页面读数）。
+```
+【合成前缀】Handy验收甲
+中间段：SELECT-ME Bravo 🎯
+【合成后缀】Hello offline
+English line: paste-target
+```
+
+2. 在文本框中只选中中间段这一行：`中间段：SELECT-ME Bravo 🎯`
+3. 复制来源：页面上方只读样本块 `#synthetic-sample`。复制内容必须是下面这一整份纯合成样本，不要另编替换文本：
+
+```
+【合成前缀】Handy验收甲
+中间段：SELECT-ME Bravo 🎯
+【合成后缀】Hello offline
+English line: paste-target
+```
+
+4. 回到文本框，保持中间段选中，粘贴一次。
+5. 写入次数按验收者实际执行的粘贴动作计数，预期为 1。不要用页面读数计数。
+6. 预期结果：前后内容保留，中间段被整份合成样本替换。文本框全文应为：
+
+```
+【合成前缀】Handy验收甲
+【合成前缀】Handy验收甲
+中间段：SELECT-ME Bravo 🎯
+【合成后缀】Hello offline
+English line: paste-target
+【合成后缀】Hello offline
+English line: paste-target
+```
 
 写入后截图保存为 `artifacts/handy-2.png`。
-
-编码阶段和本页都禁止剪贴板访问。
 
 ### 4. 原生撤销
 
