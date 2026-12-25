@@ -17,6 +17,7 @@ import { CURATED_ASR, isWeakLanguage } from "@/lib/models/catalog";
 import { modelMatchesLanguage } from "@handy-computer/models";
 import { getSupportedLanguage } from "@/i18n";
 import { languageList } from "@/lib/constants/languages";
+import { isComposingKeyEvent } from "@/lib/utils/keyboard";
 import { useSettings } from "@/hooks/useSettings";
 
 // The mascot waves on the first visit only.
@@ -107,6 +108,19 @@ export const Welcome: React.FC<WelcomeProps> = ({ progress, onContinue }) => {
             picker={picker}
             className="border-b border-line"
             inputClassName="min-w-[120px] text-body"
+            onKeyDown={(e) => {
+              // Spaces alone are a query for search, but Enter must not add.
+              if (
+                !isComposingKeyEvent(e.nativeEvent) &&
+                e.key === "Enter" &&
+                picker.query !== "" &&
+                picker.query.trim() === ""
+              ) {
+                e.preventDefault();
+                return;
+              }
+              picker.onKeyDown(e);
+            }}
           />
           <div
             role="group"
