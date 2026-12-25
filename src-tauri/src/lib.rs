@@ -424,6 +424,12 @@ fn show_main_window_command(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// `--json` applies to `--list-devices` only when that flag is used alone.
+/// Combined with `--list-models` or `--transcribe-file`, listing stays text.
+fn standalone_list_devices_json(args: &CliArgs) -> bool {
+    args.list_devices && args.json && !args.list_models && args.transcribe_file.is_none()
+}
+
 /// Convert an unexpected panic on the headless worker into a normal CLI
 /// failure. Without this guard the Tauri event loop remains alive after the
 /// worker exits, leaving `--transcribe-file` hung indefinitely.
@@ -449,7 +455,8 @@ where
 
 #[cfg(test)]
 mod headless_guard_tests {
-    use super::run_headless_guarded;
+    use super::{run_headless_guarded, standalone_list_devices_json};
+    use crate::cli::CliArgs;
 
     #[test]
     fn preserves_normal_exit_codes() {
@@ -459,6 +466,27 @@ mod headless_guard_tests {
     #[test]
     fn converts_worker_panics_to_runtime_failures() {
         assert_eq!(run_headless_guarded(|| panic!("simulated failure")), 1);
+    }
+
+    #[test]
+    fn list_devices_json_is_standalone_only() {
+        let mut args = CliArgs {
+            list_devices: true,
+            json: true,
+            ..CliArgs::default()
+        };
+        assert!(standalone_list_devices_json(&args));
+
+        args.list_models = true;
+        assert!(!standalone_list_devices_json(&args));
+
+        args.list_models = false;
+        args.transcribe_file = Some(std::path::PathBuf::from("clip.wav"));
+        assert!(!standalone_list_devices_json(&args));
+
+        args.transcribe_file = None;
+        args.json = false;
+        assert!(!standalone_list_devices_json(&args));
     }
 }
 
@@ -473,19 +501,29 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
     // Useful on multi-GPU machines to discover the index for --device-index.
     if args.list_devices {
         let tm = app.state::<Arc<TranscriptionManager>>();
-        let devices = match crate::managers::transcription::describe_compute_devices(&tm) {
+        let devices = match crate::managers::transcription::listed_compute_devices(&tm) {
             Ok(devices) => devices,
             Err(e) => {
                 eprintln!("error: {}", e);
                 return 1;
             }
         };
-        if devices.is_empty() {
+        // JSON is only for a standalone listing so mixed calls keep the
+        // historical text prefix (and, with --list-models, the early exit).
+        if standalone_list_devices_json(args) {
+            match crate::managers::transcription::format_compute_devices_json(&devices) {
+                Ok(s) => println!("{}", s),
+                Err(e) => {
+                    eprintln!("error: failed to serialize devices: {}", e);
+                    return 1;
+                }
+            }
+        } else if devices.is_empty() {
             println!("No transcribe-cpp compute devices registered.");
         } else {
             println!("transcribe-cpp compute devices:");
-            for d in &devices {
-                println!("  {}", d);
+            for line in crate::managers::transcription::format_compute_device_lines(&devices) {
+                println!("  {}", line);
             }
         }
         if args.transcribe_file.is_none() {

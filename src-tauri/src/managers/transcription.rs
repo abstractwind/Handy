@@ -1868,12 +1868,17 @@ pub fn report_compute_devices(tm: &TranscriptionManager) {
     }
 }
 
-/// Human-readable list of the transcribe-cpp compute devices, for the
-/// `--list-devices` flag. The reported `index` is the value to pass to
-/// `--device-index`. Errors if the devices could not be listed.
-pub fn describe_compute_devices(tm: &TranscriptionManager) -> Result<Vec<String>> {
-    Ok(transcribe_compute_devices(&tm.engine)?
-        .into_iter()
+/// Compute devices for the `--list-devices` flag. The reported `index` is the
+/// value to pass to `--device-index`. Errors if the devices could not be listed.
+pub fn listed_compute_devices(tm: &TranscriptionManager) -> Result<Vec<DeviceInfo>> {
+    transcribe_compute_devices(&tm.engine)
+}
+
+/// One text line per device, matching the historical `--list-devices` layout.
+/// A missing registry index is shown as `-`.
+pub fn format_compute_device_lines(devices: &[DeviceInfo]) -> Vec<String> {
+    devices
+        .iter()
         .map(|d| {
             let idx = d
                 .index
@@ -1888,7 +1893,24 @@ pub fn describe_compute_devices(tm: &TranscriptionManager) -> Result<Vec<String>
                 vram_mb
             )
         })
-        .collect())
+        .collect()
+}
+
+/// JSON array for standalone `--list-devices --json`. Each item has `name`,
+/// `kind` (the device category) and `index` (`null` when the device has no
+/// `--device-index` number). An empty slice becomes `[]`.
+pub fn format_compute_devices_json(devices: &[DeviceInfo]) -> Result<String> {
+    let items: Vec<serde_json::Value> = devices
+        .iter()
+        .map(|d| {
+            serde_json::json!({
+                "index": d.index,
+                "kind": d.kind,
+                "name": d.label(),
+            })
+        })
+        .collect();
+    Ok(serde_json::to_string_pretty(&items)?)
 }
 
 /// Map Handy's whisper accelerator setting to a transcribe-cpp [`Backend`].
@@ -2479,6 +2501,86 @@ mod tests {
             assert!(!echoes_vocabulary(speech, &words), "{speech}");
         }
         assert!(!echoes_vocabulary("Handy Qwen VRAM", &[]));
+    }
+
+    fn sample_device(
+        index: Option<usize>,
+        kind: &str,
+        name: &str,
+        description: &str,
+        device_type: transcribe_cpp::DeviceType,
+    ) -> DeviceInfo {
+        DeviceInfo {
+            name: name.to_string(),
+            description: description.to_string(),
+            kind: kind.to_string(),
+            device_type,
+            device_id: None,
+            device_uuid: None,
+            memory_total: 2 * 1024 * 1024,
+            index,
+            key: format!("{kind}:{name}"),
+        }
+    }
+
+    #[test]
+    fn json_empty_device_list_is_an_empty_array() {
+        let json = format_compute_devices_json(&[]).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, serde_json::json!([]));
+        assert!(parsed.as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn json_missing_index_is_null() {
+        let devices = [sample_device(
+            None,
+            "cpu",
+            "CPU",
+            "",
+            transcribe_cpp::DeviceType::Cpu,
+        )];
+        let json = format_compute_devices_json(&devices).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let item = &parsed.as_array().unwrap()[0];
+        assert!(item["index"].is_null());
+        assert_eq!(item["kind"], "cpu");
+        assert_eq!(item["name"], "CPU");
+        assert_eq!(
+            format_compute_device_lines(&devices),
+            vec!["index=- kind=cpu name=CPU vram=2MB".to_string()]
+        );
+    }
+
+    #[test]
+    fn json_multi_device_keeps_selection_index_and_kind() {
+        let devices = [
+            sample_device(
+                Some(0),
+                "metal",
+                "MTL0",
+                "Apple GPU",
+                transcribe_cpp::DeviceType::Gpu,
+            ),
+            sample_device(Some(1), "cpu", "CPU", "", transcribe_cpp::DeviceType::Cpu),
+        ];
+        let json = format_compute_devices_json(&devices).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let items = parsed.as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["index"], 0);
+        assert_eq!(items[0]["kind"], "metal");
+        assert_eq!(items[0]["name"], "Apple GPU");
+        assert_eq!(items[1]["index"], 1);
+        assert_eq!(items[1]["kind"], "cpu");
+        assert_eq!(items[1]["name"], "CPU");
+        assert_eq!(
+            format_compute_device_lines(&devices),
+            vec![
+                "index=0 kind=metal name=Apple GPU vram=2MB".to_string(),
+                "index=1 kind=cpu name=CPU vram=2MB".to_string(),
+            ]
+        );
     }
 }
 

@@ -49,6 +49,7 @@ pub struct CliArgs {
     pub device_index: Option<usize>,
 
     /// List the transcribe-cpp compute devices (with indices) and exit.
+    /// Honors --json when used alone.
     #[arg(long)]
     pub list_devices: bool,
 
@@ -61,7 +62,8 @@ pub struct CliArgs {
     #[arg(long, value_name = "N")]
     pub repeat: Option<usize>,
 
-    /// Emit --transcribe-file results as JSON.
+    /// Emit --transcribe-file, --list-models, or standalone --list-devices
+    /// results as JSON.
     #[arg(long)]
     pub json: bool,
 }
