@@ -31,10 +31,11 @@ pub struct CliArgs {
     #[arg(long)]
     pub debug: bool,
 
-    /// Transcribe this WAV (16 kHz mono) headlessly and exit. Runs the same
-    /// batch transcription path as the app — no mic, no silence removal, no
-    /// download (the model must already be installed). Long audio is still
-    /// chunked at pauses, as in the app.
+    /// Transcribe this 16 kHz mono 16-bit PCM WAV headlessly and exit. Other
+    /// sample rates, channel counts, bit depths, encodings, and non-WAV files
+    /// are rejected. No mic, no silence removal, no download (the model must
+    /// already be installed). Long audio is still chunked at pauses, as in
+    /// the app.
     #[arg(short = 'f', long, value_name = "WAV")]
     pub transcribe_file: Option<PathBuf>,
 
