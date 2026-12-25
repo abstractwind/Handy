@@ -113,11 +113,12 @@ const ALIASES: Record<string, string[]> = {
   ko: ["hangul", "hangugeo"],
 };
 
-// Unaccented prefixes people type for Français and Español. Prefix-only so
-// short queries such as "ca" keep their baseline matches.
+// Unaccented prefixes people type for Français, Español and Türkçe. Prefix-only
+// so short queries such as "ca" keep their baseline matches.
 const KEYBOARD_PREFIXES: Record<string, string[]> = {
   fr: ["francais"],
   es: ["espanol"],
+  tr: ["turkce"],
 };
 
 /** Languages matching a query; a prefix match on any name beats a substring. */
