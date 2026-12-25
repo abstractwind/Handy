@@ -106,7 +106,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ progress, onContinue }) => {
           <LanguageSearchField
             picker={picker}
             className="border-b border-line"
-            inputClassName="min-w-[120px] text-body"
+            inputClassName="text-body"
             clearable
           />
           <div

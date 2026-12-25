@@ -277,36 +277,60 @@ export const LanguageSearchField: React.FC<{
           locked={!picker.removable}
         />
       ))}
-      <input
-        ref={inputRef}
-        type="text"
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={t("languagePicker.search")}
-        aria-expanded={expanded}
-        placeholder={
-          languages.length
-            ? t("languagePicker.addAnother")
-            : t("languagePicker.search")
-        }
-        value={picker.query}
-        onChange={(e) => picker.setQuery(e.target.value)}
-        onKeyDown={onKeyDown}
-        className={`h-[30px] flex-1 border-0 bg-transparent px-[8px] text-text outline-none placeholder:text-ink-3 ${inputClassName}`}
-      />
-      {clearable && picker.query && (
-        <button
-          type="button"
-          aria-label={t("languagePicker.clear")}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={(e) => {
-            e.stopPropagation();
-            clearQuery();
-          }}
-          className="grid size-[28px] shrink-0 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-line hover:text-text"
-        >
-          <RemoveIcon />
-        </button>
+      {clearable ? (
+        // Keep the clear button on the same line as the input so it cannot wrap
+        // alone; after clear, that spot stays inside the search field.
+        <div className="flex min-w-[120px] flex-1 flex-nowrap items-center gap-[4px]">
+          <input
+            ref={inputRef}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={t("languagePicker.search")}
+            aria-expanded={expanded}
+            placeholder={
+              languages.length
+                ? t("languagePicker.addAnother")
+                : t("languagePicker.search")
+            }
+            value={picker.query}
+            onChange={(e) => picker.setQuery(e.target.value)}
+            onKeyDown={onKeyDown}
+            className={`h-[30px] min-w-0 flex-1 border-0 bg-transparent px-[8px] text-text outline-none placeholder:text-ink-3 ${inputClassName}`}
+          />
+          {picker.query && (
+            <button
+              type="button"
+              aria-label={t("languagePicker.clear")}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                clearQuery();
+              }}
+              className="grid size-[28px] shrink-0 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-line hover:text-text"
+            >
+              <RemoveIcon />
+            </button>
+          )}
+        </div>
+      ) : (
+        <input
+          ref={inputRef}
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={t("languagePicker.search")}
+          aria-expanded={expanded}
+          placeholder={
+            languages.length
+              ? t("languagePicker.addAnother")
+              : t("languagePicker.search")
+          }
+          value={picker.query}
+          onChange={(e) => picker.setQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+          className={`h-[30px] flex-1 border-0 bg-transparent px-[8px] text-text outline-none placeholder:text-ink-3 ${inputClassName}`}
+        />
       )}
     </div>
   );
