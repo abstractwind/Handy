@@ -3,6 +3,10 @@ import { Trans, useTranslation } from "react-i18next";
 import { Check, ChevronDown, Globe } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/i18n";
 import { cjkSubsetFont } from "@/lib/utils/cjkFont";
+import {
+  nextLanguageTypeaheadIndex,
+  nextTypeaheadQuery,
+} from "./appLanguageTypeahead";
 
 interface AppLanguageMenuProps {
   /** The language the menus are in. */
@@ -21,6 +25,7 @@ export const AppLanguageMenu: React.FC<AppLanguageMenuProps> = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const typeaheadRef = useRef({ query: "", at: 0 });
   const id = useId();
 
   const current =
@@ -42,6 +47,11 @@ export const AppLanguageMenu: React.FC<AppLanguageMenuProps> = ({
     if (code !== value) onChange(code);
     close();
   };
+
+  // Drop the typeahead buffer when the menu closes.
+  useEffect(() => {
+    if (!open) typeaheadRef.current = { query: "", at: 0 };
+  }, [open]);
 
   // Focus the list, current language in view.
   useEffect(() => {
@@ -88,19 +98,19 @@ export const AppLanguageMenu: React.FC<AppLanguageMenuProps> = ({
       handle();
       return;
     }
-    // Typeahead.
+    // Typeahead: successive letters match a prefix such as "es" → Español.
     if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const ch = e.key.toLocaleLowerCase();
-      const n = SUPPORTED_LANGUAGES.length;
-      for (let step = 1; step <= n; step++) {
-        const i = (active + step) % n;
-        if (
-          SUPPORTED_LANGUAGES[i].nativeName.toLocaleLowerCase().startsWith(ch)
-        ) {
-          setActive(i);
-          break;
-        }
-      }
+      const now = Date.now();
+      const prev = typeaheadRef.current;
+      const query = nextTypeaheadQuery(prev.query, e.key, now - prev.at);
+      typeaheadRef.current = { query, at: now };
+      setActive(
+        nextLanguageTypeaheadIndex(
+          SUPPORTED_LANGUAGES.map((l) => l.nativeName),
+          active,
+          query,
+        ),
+      );
     }
   };
 
