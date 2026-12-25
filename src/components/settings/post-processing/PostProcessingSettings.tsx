@@ -249,7 +249,10 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
         await updateSetting("post_process_selected_prompt_id", id);
       },
       notifyReuse: () => {
-        notify({ title: t("settings.postProcessing.prompts.reusedExisting") });
+        notify({
+          title: t("settings.postProcessing.prompts.reusedExisting"),
+          level: "warning",
+        });
       },
     });
 
