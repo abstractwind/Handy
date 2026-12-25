@@ -44,10 +44,12 @@
       textarea {
         box-sizing: border-box;
         width: 100%;
-        min-height: 10rem;
+        min-height: 16rem;
         padding: 0.75rem;
         font: inherit;
+        line-height: 1.5;
         white-space: pre-wrap;
+        overflow: auto;
       }
       code {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -62,25 +64,22 @@
 
     <h2>合成样本</h2>
     <p>样本含合成中文、换行、英文和表情。中间段单独成行，便于选中。</p>
-    <pre class="sample" id="synthetic-sample">
-【合成前缀】Handy验收甲
+    <!-- prettier-ignore -->
+    <pre class="sample" id="synthetic-sample">【合成前缀】Handy验收甲
 中间段：SELECT-ME Bravo 🎯
 【合成后缀】Hello offline
-English line: paste-target
-    </pre>
+English line: paste-target</pre>
 
     <h2>可编辑验收区</h2>
     <p>
       把同一份合成样本放进下面的文本框。请只用浏览器自带的选择、复制、粘贴和撤销。本页没有脚本，不会读取框内文字。
     </p>
     <label for="edit-target">合成验收文本框</label>
-    <textarea id="edit-target" spellcheck="false">
-【合成前缀】Handy验收甲
+    <!-- prettier-ignore -->
+    <textarea id="edit-target" rows="10" spellcheck="false">【合成前缀】Handy验收甲
 中间段：SELECT-ME Bravo 🎯
 【合成后缀】Hello offline
-English line: paste-target
-</textarea
-    >
+English line: paste-target</textarea>
 
     <h2>本页不做的事</h2>
     <ul>

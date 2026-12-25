@@ -69,6 +69,34 @@ for (const line of sampleLines) {
 assert(page.includes("🎯"), "page is missing emoji");
 assert(page.includes("Hello offline"), "page is missing English");
 assert(page.includes("Handy验收甲"), "page is missing Chinese");
+const exactSample = sampleLines.join("\n");
+
+function innerById(html: string, id: string, tag: string): string {
+  const match = html.match(
+    new RegExp(`<${tag}[^>]*id="${id}"[^>]*>([\\s\\S]*?)</${tag}>`),
+  );
+  if (!match) {
+    throw new Error(`page is missing ${tag}#${id}`);
+  }
+  return match[1];
+}
+
+assert(
+  innerById(page, "synthetic-sample", "pre") === exactSample,
+  "copy source must be exactly the synthetic sample with no extra whitespace",
+);
+assert(
+  innerById(page, "edit-target", "textarea") === exactSample,
+  "textarea must start as exactly the synthetic sample with no extra whitespace",
+);
+assert(
+  /textarea\s*\{[^}]*min-height:\s*16rem/.test(page),
+  "textarea must be tall enough to show the 7-line paste result",
+);
+assert(
+  page.includes('rows="10"'),
+  "textarea must expose enough rows for 7 lines",
+);
 assert(
   /【合成前缀】Handy验收甲\n中间段：SELECT-ME Bravo 🎯\n【合成后缀】Hello offline\nEnglish line: paste-target/.test(
     page,
@@ -112,6 +140,18 @@ assert(
   "README must name the copy source",
 );
 assert(
+  readme.includes("先复制，再选中间段"),
+  "README must copy before selecting the middle line",
+);
+assert(
+  readme.includes("选中后不要再点页面其他位置"),
+  "README must keep the textarea selection until paste",
+);
+assert(
+  readme.includes("截图须完整露出这 7 行"),
+  "README must require the post-paste screenshot to show all 7 lines",
+);
+assert(
   readme.includes("不要另编替换文本"),
   "README must forbid a second unspecified paste payload",
 );
@@ -135,32 +175,47 @@ for (const name of acceptanceFiles) {
   );
 }
 
-const changed = (
-  await $`git diff --name-only ${baseline} -- src src-tauri index.html src/overlay`
-    .cwd(root)
-    .text()
-)
-  .split("\n")
-  .map((line) => line.trim())
-  .filter(Boolean);
+const allowed = new Set([
+  "acceptance/README.md",
+  "acceptance/check.ts",
+  "acceptance/offline.html",
+]);
 
-assert(
-  changed.length === 0,
-  `product paths changed relative to baseline: ${changed.join(", ")}`,
+function lines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+const changed = lines(
+  await $`git diff --name-only ${baseline}`.cwd(root).text(),
+);
+const staged = lines(
+  await $`git diff --name-only --cached ${baseline}`.cwd(root).text(),
+);
+const untracked = lines(
+  await $`git ls-files --others --exclude-standard`.cwd(root).text(),
+);
+const unexpected = [...new Set([...changed, ...staged, ...untracked])].filter(
+  (path) => !allowed.has(path),
 );
 
-const untrackedProduct = (
-  await $`git ls-files --others --exclude-standard -- src src-tauri`
-    .cwd(root)
-    .text()
-)
-  .split("\n")
-  .map((line) => line.trim())
-  .filter(Boolean);
-
 assert(
-  untrackedProduct.length === 0,
-  `untracked product files: ${untrackedProduct.join(", ")}`,
+  unexpected.length === 0,
+  `paths outside acceptance delivery changed: ${unexpected.join(", ")}`,
 );
+
+for (const required of [
+  "package.json",
+  "vite.config.ts",
+  "playwright.config.ts",
+  "index.html",
+]) {
+  assert(
+    !unexpected.includes(required),
+    `${required} must stay unchanged relative to baseline`,
+  );
+}
 
 console.log(`acceptance: ${passed} assertions passed`);
