@@ -424,19 +424,15 @@ fn show_main_window_command(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// `--json` applies to `--list-devices` only when that flag is used alone.
-/// Combined with any other action or transcription flag, listing stays text.
+/// `--json` applies to `--list-devices` only for that exact pair.
+/// Any other flag keeps the historical text listing.
 fn standalone_list_devices_json(args: &CliArgs) -> bool {
-    args.list_devices
-        && args.json
-        && !args.list_models
-        && args.transcribe_file.is_none()
-        && args.device_index.is_none()
-        && args.model.is_none()
-        && args.repeat.is_none()
-        && !args.toggle_transcription
-        && !args.toggle_post_process
-        && !args.cancel
+    *args
+        == CliArgs {
+            list_devices: true,
+            json: true,
+            ..CliArgs::default()
+        }
 }
 
 /// Convert an unexpected panic on the headless worker into a normal CLI
@@ -519,6 +515,18 @@ mod headless_guard_tests {
 
         args.toggle_post_process = false;
         args.cancel = true;
+        assert!(!standalone_list_devices_json(&args));
+
+        args.cancel = false;
+        args.debug = true;
+        assert!(!standalone_list_devices_json(&args));
+
+        args.debug = false;
+        args.no_tray = true;
+        assert!(!standalone_list_devices_json(&args));
+
+        args.no_tray = false;
+        args.start_hidden = true;
         assert!(!standalone_list_devices_json(&args));
     }
 }
