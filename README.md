@@ -112,6 +112,7 @@ handy --start-hidden            # Start without showing the main window
 handy --no-tray                 # Start without the system tray icon
 handy --debug                   # Enable debug mode with verbose logging
 handy --help                    # Show all available flags
+handy --version                 # Print the Handy version and exit
 ```
 
 Flags can be combined for autostart scenarios:

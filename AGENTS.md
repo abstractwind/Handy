@@ -211,6 +211,7 @@ Handy supports command-line parameters on all platforms for integration with scr
 | `--start-hidden`         | Launch without showing the main window (honored even with `--no-tray`)                  |
 | `--no-tray`              | Launch without system tray (closing the window quits; on macOS Handy stays in the Dock) |
 | `--debug`                | Enable debug mode with verbose (Trace) logging                                          |
+| `--version`              | Print the Handy version and exit                                                        |
 
 **Key design decisions:**
 
