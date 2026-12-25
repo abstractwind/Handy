@@ -425,9 +425,18 @@ fn show_main_window_command(app: AppHandle) -> Result<(), String> {
 }
 
 /// `--json` applies to `--list-devices` only when that flag is used alone.
-/// Combined with `--list-models` or `--transcribe-file`, listing stays text.
+/// Combined with any other action or transcription flag, listing stays text.
 fn standalone_list_devices_json(args: &CliArgs) -> bool {
-    args.list_devices && args.json && !args.list_models && args.transcribe_file.is_none()
+    args.list_devices
+        && args.json
+        && !args.list_models
+        && args.transcribe_file.is_none()
+        && args.device_index.is_none()
+        && args.model.is_none()
+        && args.repeat.is_none()
+        && !args.toggle_transcription
+        && !args.toggle_post_process
+        && !args.cancel
 }
 
 /// Convert an unexpected panic on the headless worker into a normal CLI
@@ -487,6 +496,30 @@ mod headless_guard_tests {
         args.transcribe_file = None;
         args.json = false;
         assert!(!standalone_list_devices_json(&args));
+
+        args.json = true;
+        args.device_index = Some(0);
+        assert!(!standalone_list_devices_json(&args));
+
+        args.device_index = None;
+        args.model = Some("dummy-model".to_string());
+        assert!(!standalone_list_devices_json(&args));
+
+        args.model = None;
+        args.repeat = Some(2);
+        assert!(!standalone_list_devices_json(&args));
+
+        args.repeat = None;
+        args.toggle_transcription = true;
+        assert!(!standalone_list_devices_json(&args));
+
+        args.toggle_transcription = false;
+        args.toggle_post_process = true;
+        assert!(!standalone_list_devices_json(&args));
+
+        args.toggle_post_process = false;
+        args.cancel = true;
+        assert!(!standalone_list_devices_json(&args));
     }
 }
 
@@ -509,7 +542,7 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
             }
         };
         // JSON is only for a standalone listing so mixed calls keep the
-        // historical text prefix (and, with --list-models, the early exit).
+        // historical text output (and, with --list-models, the early exit).
         if standalone_list_devices_json(args) {
             match crate::managers::transcription::format_compute_devices_json(&devices) {
                 Ok(s) => println!("{}", s),
