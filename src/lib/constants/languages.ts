@@ -113,6 +113,13 @@ const ALIASES: Record<string, string[]> = {
   ko: ["hangul", "hangugeo"],
 };
 
+// Unaccented prefixes people type for Français and Español. Prefix-only so
+// short queries such as "ca" keep their baseline matches.
+const KEYBOARD_PREFIXES: Record<string, string[]> = {
+  fr: ["francais"],
+  es: ["espanol"],
+};
+
 /** Languages matching a query; a prefix match on any name beats a substring. */
 export const searchLanguages = (
   query: string,
@@ -130,7 +137,9 @@ export const searchLanguages = (
       l.code,
       ...(ALIASES[l.code] ?? []),
     ].map((n) => n.toLowerCase());
-    const prefix = names.some((n) => n.startsWith(q));
+    const prefix =
+      names.some((n) => n.startsWith(q)) ||
+      (KEYBOARD_PREFIXES[l.code] ?? []).some((n) => n.startsWith(q));
     if (prefix || names.some((n) => n.includes(q)))
       hits.push([prefix ? 0 : 1, l]);
   }
