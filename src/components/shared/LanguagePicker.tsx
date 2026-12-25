@@ -309,7 +309,7 @@ export const LanguageOptions: React.FC<{
           key={l.code}
           language={l}
           name={picker.nameOf(l.code)}
-          highlighted={(!!query || highlightFirst) && i === 0}
+          highlighted={(!!query.trim() || highlightFirst) && i === 0}
           onPick={() => picker.toggle(l.code)}
         />
       ))}
