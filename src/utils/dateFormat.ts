@@ -21,6 +21,7 @@ export const formatDateTime = (timestamp: string, locale: string): string => {
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      second: "2-digit",
     }).format(date);
   } catch (error) {
     console.error("Failed to format date:", error);
