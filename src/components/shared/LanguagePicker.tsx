@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isComposingKeyEvent } from "@/lib/utils/keyboard";
 import {
@@ -9,6 +9,10 @@ import {
   type Language,
 } from "@/lib/constants/languages";
 import { cjkSubsetFont } from "@/lib/utils/cjkFont";
+import {
+  clampLanguageHighlight,
+  moveLanguageHighlight,
+} from "./languagePickerNav";
 
 /** Spoken-language picker pieces shared by onboarding's Welcome and the Preferred Languages setting. */
 
@@ -103,6 +107,7 @@ interface LanguageOptionProps {
   /** What Enter in the search adds. */
   highlighted?: boolean;
   onPick: () => void;
+  buttonRef?: React.Ref<HTMLButtonElement>;
 }
 
 /** A language to add: endonym over its UI-language name (blank when equal, so cells align). */
@@ -111,8 +116,10 @@ export const LanguageOption: React.FC<LanguageOptionProps> = ({
   name,
   highlighted = false,
   onPick,
+  buttonRef,
 }) => (
   <button
+    ref={buttonRef}
     type="button"
     onClick={onPick}
     className={`flex h-[46px] cursor-pointer flex-col justify-center rounded-[9px] px-[12px] text-start leading-[1.25] hover:bg-wash ${
@@ -142,6 +149,7 @@ export const languageSearchKeys = (
     last,
     toggle,
     clear,
+    moveHighlight,
   }: {
     query: string;
     /** The language Enter adds. */
@@ -150,9 +158,20 @@ export const languageSearchKeys = (
     last: string | undefined;
     toggle: (code: string) => void;
     clear: () => void;
+    /** Welcome only: ArrowDown/ArrowUp move the visible highlight. */
+    moveHighlight?: (delta: 1 | -1) => void;
   },
 ): boolean => {
   if (isComposingKeyEvent(e.nativeEvent)) return false;
+  if (
+    moveHighlight &&
+    query &&
+    (e.key === "ArrowDown" || e.key === "ArrowUp")
+  ) {
+    e.preventDefault();
+    moveHighlight(e.key === "ArrowDown" ? 1 : -1);
+    return true;
+  }
   if (e.key === "Enter" && query) {
     e.preventDefault();
     if (first) toggle(first);
@@ -180,16 +199,24 @@ export const useLanguagePicker = ({
   onChange,
   keepOne = false,
   suggestion = null,
+  keyboardNav = false,
 }: {
   languages: string[];
   onChange: (next: string[]) => void;
   keepOne?: boolean;
   suggestion?: string | null;
+  /** Welcome search: arrows move the highlight, Enter adds that language. */
+  keyboardNav?: boolean;
 }) => {
   const { i18n } = useTranslation();
   const ui = i18n.language;
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState("");
+  const [highlightIndex, setHighlightIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const setQuery = (next: string) => {
+    setQueryState(next);
+    setHighlightIndex(0);
+  };
 
   const matches = useMemo(() => {
     const found = searchLanguages(query, ui);
@@ -201,6 +228,8 @@ export const useLanguagePicker = ({
   }, [query, ui, suggestion]);
   const available = matches.filter((l) => !languages.includes(l.code));
   const removable = !keepOne || languages.length > 1;
+  const activeIndex = clampLanguageHighlight(highlightIndex, available.length);
+  const highlighted = available[keyboardNav ? activeIndex : 0]?.code;
 
   const toggle = (code: string) => {
     const next = languages.includes(code)
@@ -215,10 +244,16 @@ export const useLanguagePicker = ({
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) =>
     languageSearchKeys(e, {
       query,
-      first: available[0]?.code,
+      first: highlighted,
       last: removable ? languages[languages.length - 1] : undefined,
       toggle,
       clear: () => setQuery(""),
+      moveHighlight: keyboardNav
+        ? (delta) =>
+            setHighlightIndex((i) =>
+              moveLanguageHighlight(i, delta, available.length),
+            )
+        : undefined,
     });
 
   return {
@@ -231,6 +266,7 @@ export const useLanguagePicker = ({
     removable,
     toggle,
     onKeyDown,
+    highlightIndex: activeIndex,
     nameOf: (code: string) => languageName(code, ui),
   };
 };
@@ -301,18 +337,28 @@ export const LanguageOptions: React.FC<{
   emptyClassName?: string;
 }> = ({ picker, highlightFirst = false, noMatch, emptyClassName = "" }) => {
   const { t, i18n } = useTranslation();
-  const { available, matches, query } = picker;
+  const { available, matches, query, highlightIndex } = picker;
+  const highlightedRef = useRef<HTMLButtonElement>(null);
+  const showHighlight = !!query || highlightFirst;
+  useEffect(() => {
+    if (!showHighlight) return;
+    highlightedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [showHighlight, highlightIndex, query]);
   return (
     <>
-      {available.map((l, i) => (
-        <LanguageOption
-          key={l.code}
-          language={l}
-          name={picker.nameOf(l.code)}
-          highlighted={(!!query || highlightFirst) && i === 0}
-          onPick={() => picker.toggle(l.code)}
-        />
-      ))}
+      {available.map((l, i) => {
+        const highlighted = showHighlight && i === highlightIndex;
+        return (
+          <LanguageOption
+            key={l.code}
+            language={l}
+            name={picker.nameOf(l.code)}
+            highlighted={highlighted}
+            buttonRef={highlighted ? highlightedRef : undefined}
+            onPick={() => picker.toggle(l.code)}
+          />
+        );
+      })}
       {!available.length && (
         <div
           className={`col-span-full text-center text-small text-ink-3 ${emptyClassName}`}

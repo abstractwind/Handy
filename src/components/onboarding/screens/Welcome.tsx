@@ -34,6 +34,7 @@ export const Welcome: React.FC<WelcomeProps> = ({ progress, onContinue }) => {
   const { languages, script, modelId, preview, set } = useOnboardingStore();
   const picker = useLanguagePicker({
     languages,
+    keyboardNav: true,
     onChange: (next) => {
       // A model picked for other languages no longer counts as the pick.
       const picked = CURATED_ASR.find((m) => m.id === modelId);
