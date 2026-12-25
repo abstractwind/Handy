@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; script-src 'none'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Handy 离线开发验收页</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family:
+          "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+        line-height: 1.5;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 52rem;
+        padding: 1.5rem;
+        color: #1b1b1b;
+        background: #f7f7f4;
+      }
+      h1,
+      h2 {
+        font-weight: 650;
+      }
+      .note,
+      .sample,
+      textarea {
+        background: #fff;
+        border: 1px solid #c8c8c0;
+        border-radius: 0.5rem;
+      }
+      .note {
+        padding: 0.75rem 1rem;
+      }
+      .sample {
+        padding: 1rem;
+        white-space: pre-wrap;
+        font-size: 1.05rem;
+      }
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 10rem;
+        padding: 0.75rem;
+        font: inherit;
+        white-space: pre-wrap;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Handy 离线开发验收页</h1>
+    <p class="note">
+      本页是本地静态文件，可反复打开。页面不访问剪贴板，不采集输入内容，不向外发送请求。下面的文字全部是合成样本，不是听写结果，也不是任何既有用户数据。
+    </p>
+
+    <h2>合成样本</h2>
+    <p>样本含合成中文、换行、英文和表情。中间段单独成行，便于选中。</p>
+    <pre class="sample" id="synthetic-sample">
+【合成前缀】Handy验收甲
+中间段：SELECT-ME Bravo 🎯
+【合成后缀】Hello offline
+English line: paste-target
+    </pre>
+
+    <h2>可编辑验收区</h2>
+    <p>
+      把同一份合成样本放进下面的文本框。请只用浏览器自带的选择、复制、粘贴和撤销。本页没有脚本，不会读取框内文字。
+    </p>
+    <label for="edit-target">合成验收文本框</label>
+    <textarea id="edit-target" spellcheck="false">
+【合成前缀】Handy验收甲
+中间段：SELECT-ME Bravo 🎯
+【合成后缀】Hello offline
+English line: paste-target
+</textarea
+    >
+
+    <h2>本页不做的事</h2>
+    <ul>
+      <li>不调用剪贴板接口，也不代替验收者复制或粘贴。</li>
+      <li>不记录、不上传文本框里的内容。</li>
+      <li>不加载远程脚本、字体或图片。</li>
+      <li>不改 Handy 产品功能，也不走日常听写路径。</li>
+    </ul>
+    <p>
+      完整步骤见同目录 <code>README.md</code>。macOS
+      辅助功能选区识别、真实粘贴次数和 Handy
+      产品端到端，都留给独立验收，不在本页里判定。
+    </p>
+  </body>
+</html>
