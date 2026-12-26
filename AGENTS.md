@@ -259,3 +259,17 @@ See the [Troubleshooting](README.md#troubleshooting) section in README.md.
 - **Full contributor workflow:** [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Commits:** Use conventional commit prefixes (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`). Focus the message on _why_, not _what_.
+
+## Collaboration on this fork
+
+These rules apply only to this fork. Roles are abstract: local assistant, product, cloud development, independent review, and acceptance.
+
+1. The local assistant investigates read-only and runs only authorized checks outside this repository. Product organizes logs and documents. Cloud development implements, tests, commits, and pushes in isolation.
+2. Deduplicate work that shares the same goal, and cross-link the related records.
+3. When waiting, record the owner, the wake condition, and the recheck time.
+4. Keep product decisions separate from execution authorization.
+5. Do not send duplicate receipts or empty acknowledgements.
+6. Record each branch baseline, dependencies, and disposition.
+7. The original author reworks on the same branch. Independent review and acceptance align to the latest frozen SHA. Local environment gaps return to product.
+8. Distinguish implemented, product-accepted, merged, and installed.
+9. Outbound messages and write operations require explicit authorization.
