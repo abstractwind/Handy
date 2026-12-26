@@ -259,3 +259,25 @@ See the [Troubleshooting](README.md#troubleshooting) section in README.md.
 - **Full contributor workflow:** [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Commits:** Use conventional commit prefixes (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`). Focus the message on _why_, not _what_.
+
+## Fork collaboration workflow
+
+This section applies only to this fork. The upstream text above stays
+unchanged. Use only these abstract roles: local assistant, product owner,
+and cloud engineering.
+
+1. Local assistant: sanitized read-only checks, and approved checks outside
+   this repository. Product owner: logs and documentation. Cloud engineering:
+   isolated build, test, commit, and push.
+2. Deduplicate items. Cross-link related items instead of repeating them.
+3. When waiting, record the owner, the trigger, and the check-back time.
+4. Keep product decisions separate from execution authorization.
+5. Do not send a duplicate receipt or an empty acknowledgement.
+6. For each branch, record the base, the dependencies, and the disposition.
+7. Rework stays with the same author on the same branch. Independent review
+   and acceptance run on a frozen SHA. Report host gaps.
+8. Keep implemented, accepted, merged, and installed as separate states.
+9. Outbound actions and writes need explicit authorization.
+
+Work on the fork branch only. Do not open a pull request or integrate into
+main.
