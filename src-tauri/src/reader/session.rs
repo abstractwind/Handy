@@ -28,6 +28,8 @@ pub struct ReaderSession {
     selection: Option<String>,
     reply: Option<String>,
     candidate: Option<String>,
+    writable: bool,
+    adopting: bool,
 }
 
 impl Default for ReaderSession {
@@ -39,6 +41,8 @@ impl Default for ReaderSession {
             selection: None,
             reply: None,
             candidate: None,
+            writable: false,
+            adopting: false,
         }
     }
 }
@@ -75,6 +79,14 @@ impl ReaderSession {
         self.reply.as_deref()
     }
 
+    pub fn writable(&self) -> bool {
+        self.writable
+    }
+
+    pub fn set_writable(&mut self, writable: bool) {
+        self.writable = writable;
+    }
+
     /// Start a new first-read round. Previous replies become stale.
     pub fn begin_read(&mut self, selection: String) -> RoundToken {
         self.round = self.round.saturating_add(1);
@@ -83,6 +95,8 @@ impl ReaderSession {
         self.selection = Some(selection);
         self.reply = None;
         self.candidate = None;
+        self.writable = false;
+        self.adopting = false;
         self.current_token()
     }
 
@@ -132,6 +146,34 @@ impl ReaderSession {
         self.selection = None;
         self.reply = None;
         self.candidate = None;
+        self.writable = false;
+        self.adopting = false;
+    }
+
+    /// Empty follow-up speech keeps the selection, discussion, and candidate.
+    pub fn restore_after_empty_speech(&mut self) {
+        if matches!(
+            self.phase,
+            CardPhase::RecordingFollowUp | CardPhase::WaitingModel | CardPhase::Occupied
+        ) {
+            self.phase = CardPhase::ShowingReply;
+        }
+    }
+
+    /// One in-flight adopt. A second click is ignored.
+    pub fn begin_adopt(&mut self) -> bool {
+        if self.adopting || self.candidate.is_none() || !self.is_visible() {
+            return false;
+        }
+        if !self.writable {
+            return false;
+        }
+        self.adopting = true;
+        true
+    }
+
+    pub fn end_adopt(&mut self) {
+        self.adopting = false;
     }
 
     pub fn mark_write_unconfirmed(&mut self, token: RoundToken) -> bool {
@@ -212,5 +254,41 @@ mod tests {
         let next = session.begin_read("other".into());
         assert!(!session.mark_written(token));
         assert!(session.mark_write_unconfirmed(next));
+    }
+
+    #[test]
+    fn empty_speech_keeps_selection_reply_and_candidate() {
+        let mut session = ReaderSession::new();
+        let token = session.begin_read("source text".into());
+        session.apply_reply(token, "summary".into(), Some("draft".into()));
+        session.begin_follow_up().expect("visible");
+        session.restore_after_empty_speech();
+        assert_eq!(session.phase(), &CardPhase::ShowingReply);
+        assert_eq!(session.selection(), Some("source text"));
+        assert_eq!(session.reply(), Some("summary"));
+        assert_eq!(session.candidate(), Some("draft"));
+        assert!(session.begin_follow_up().is_some());
+    }
+
+    #[test]
+    fn second_adopt_click_is_ignored_while_the_first_is_in_flight() {
+        let mut session = ReaderSession::new();
+        let token = session.begin_read("text".into());
+        session.set_writable(true);
+        session.apply_reply(token, "reply".into(), Some("draft".into()));
+        assert!(session.begin_adopt());
+        assert!(!session.begin_adopt());
+        session.end_adopt();
+        assert!(session.begin_adopt());
+    }
+
+    #[test]
+    fn readonly_session_cannot_begin_adopt() {
+        let mut session = ReaderSession::new();
+        let token = session.begin_read("web text".into());
+        session.set_writable(false);
+        session.apply_reply(token, "summary".into(), Some("draft".into()));
+        assert!(!session.begin_adopt());
+        assert_eq!(session.candidate(), Some("draft"));
     }
 }

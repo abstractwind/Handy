@@ -29,6 +29,11 @@ extern "C" {
     ) -> AXError;
     fn AXUIElementGetPid(element: AXUIElementRef, pid: *mut i32) -> AXError;
     fn AXValueGetValue(value: CFTypeRef, the_type: u32, value_ptr: *mut c_void) -> u8;
+    fn AXUIElementIsAttributeSettable(
+        element: AXUIElementRef,
+        attribute: CFStringRef,
+        settable: *mut u8,
+    ) -> AXError;
 }
 
 const K_AX_VALUE_CF_RANGE: u32 = 4;
@@ -89,14 +94,40 @@ pub fn capture_target() -> CaptureResult {
         return Err("empty range".into());
     }
     let document = copy_string(focused.element, "AXValue").unwrap_or_else(|| selected.clone());
-    let start = ax_range.location.max(0) as usize;
-    let end = start.saturating_add(ax_range.length.max(0) as usize);
+    let hint =
+        super::offset::slice_utf16(&document, ax_range.location as i64, ax_range.length as i64)
+            .ok()
+            .and_then(|_| {
+                super::offset::ax_range_to_utf8(
+                    &document,
+                    ax_range.location as i64,
+                    ax_range.length as i64,
+                )
+                .ok()
+            });
+    let (start, end) = super::offset::locate_selection(&document, &selected, hint)
+        .map_err(|err| format!("unsafe selection range: {err:?}"))?;
     let range = super::writeback::TextRange::new(start, end)
         .ok_or_else(|| "invalid selected range".to_string())?;
     let start = range.start;
     let end = range.end;
-    let writable = copy_bool(focused.element, "AXEnabled").unwrap_or(true)
-        && !role.to_ascii_lowercase().contains("static");
+    super::offset::utf8_to_utf16(&document, start)
+        .map_err(|err| format!("utf16 start: {err:?}"))?;
+    super::offset::utf8_to_utf16(&document, end).map_err(|err| format!("utf16 end: {err:?}"))?;
+    let _ = super::offset::utf16_len(&document);
+    if document.contains('\r') {
+        let _ = super::offset::map_normalized_index_to_original(&document, 0);
+    }
+    let enabled = copy_bool(focused.element, "AXEnabled");
+    let editability =
+        super::editability::classify_editability(&super::editability::EditabilityInput {
+            enabled,
+            role: Some(role.clone()),
+            subrole: Some(subrole.clone()),
+            value_settable: attribute_settable(focused.element, "AXValue"),
+            selected_text_settable: attribute_settable(focused.element, "AXSelectedText"),
+        });
+    let writable = editability.allows_adopt();
     let control_id = format!(
         "{pid}:{role}:{subrole}:{start}:{end}:{}",
         copy_string(focused.element, "AXTitle").unwrap_or_default()
@@ -183,6 +214,16 @@ fn copy_string(element: AXUIElementRef, attribute: &str) -> Option<String> {
         }
         let cf = CFType::wrap_under_create_rule(value);
         cf.downcast::<CFString>().map(|s| s.to_string())
+    }
+}
+
+fn attribute_settable(element: AXUIElementRef, attribute: &str) -> Option<bool> {
+    unsafe {
+        let attr = CFString::new(attribute);
+        let mut settable: u8 = 0;
+        let err =
+            AXUIElementIsAttributeSettable(element, attr.as_concrete_TypeRef(), &mut settable);
+        (err == AX_ERROR_SUCCESS).then_some(settable != 0)
     }
 }
 
