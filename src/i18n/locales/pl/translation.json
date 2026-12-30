@@ -959,7 +959,9 @@
     "filePostProcessFailedTitle": "Przetranskrybowano bez postprocesu",
     "filePostProcessFailed": "Postproces nie został ukończony, więc transkrypcja została zapisana bez zmian.",
     "fileTranscriptionFailedTitle": "Transkrypcja pliku nie powiodła się",
-    "transcriptionFailedTitle": "Transkrypcja nie powiodła się"
+    "transcriptionFailedTitle": "Transkrypcja nie powiodła się",
+    "microphoneBusyTitle": "Microphone In Use",
+    "microphoneBusy": "The microphone is already in use. Finish or cancel the current recording, then try again."
   },
   "notices": {
     "errorOne": "{{n}} błąd",
@@ -996,5 +998,19 @@
     "learnMore": "Jak to naprawić",
     "recorderBlocked": "Nie można teraz nagrać skrótu — Secure Input w macOS blokuje zdarzenia klawiszy. Najpierw rozwiąż ostrzeżenie o Secure Input.",
     "dismiss": "Odrzuć"
+  },
+  "reader": {
+    "title": "Handy Reader",
+    "reading": "Reading the selection…",
+    "waiting": "Waiting for the model…",
+    "recording": "Listening for your follow-up…",
+    "occupied": "The microphone is busy. This request did not start.",
+    "unconfirmed": "Write was not confirmed. The candidate is still here.",
+    "written": "Written",
+    "adopt": "Adopt",
+    "copy": "Copy",
+    "noModel": "Configure a post-process model first.",
+    "modelFailed": "The reader model did not reply.",
+    "emptySpeech": "No speech was heard."
   }
 }

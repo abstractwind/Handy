@@ -959,7 +959,9 @@
     "filePostProcessFailedTitle": "後処理なしで文字起こししました",
     "filePostProcessFailed": "後処理が完了しなかったため、文字起こしをそのまま保存しました。",
     "fileTranscriptionFailedTitle": "ファイルの文字起こしに失敗しました",
-    "transcriptionFailedTitle": "文字起こしに失敗しました"
+    "transcriptionFailedTitle": "文字起こしに失敗しました",
+    "microphoneBusyTitle": "Microphone In Use",
+    "microphoneBusy": "The microphone is already in use. Finish or cancel the current recording, then try again."
   },
   "notices": {
     "errorOne": "エラー {{n}} 件",
@@ -996,5 +998,19 @@
     "learnMore": "解決方法",
     "recorderBlocked": "現在ショートカットを記録できません。macOS の Secure Input がキーイベントをブロックしています。先に Secure Input の警告を解消してください。",
     "dismiss": "閉じる"
+  },
+  "reader": {
+    "title": "Handy Reader",
+    "reading": "Reading the selection…",
+    "waiting": "Waiting for the model…",
+    "recording": "Listening for your follow-up…",
+    "occupied": "The microphone is busy. This request did not start.",
+    "unconfirmed": "Write was not confirmed. The candidate is still here.",
+    "written": "Written",
+    "adopt": "Adopt",
+    "copy": "Copy",
+    "noModel": "Configure a post-process model first.",
+    "modelFailed": "The reader model did not reply.",
+    "emptySpeech": "No speech was heard."
   }
 }

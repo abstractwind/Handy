@@ -959,7 +959,9 @@
     "filePostProcessFailedTitle": "نُسخ بدون معالجة لاحقة",
     "filePostProcessFailed": "لم تكتمل المعالجة اللاحقة، لذا حُفظ النص المنسوخ كما هو.",
     "fileTranscriptionFailedTitle": "فشل التفريغ النصي للملف",
-    "transcriptionFailedTitle": "فشل التفريغ النصي"
+    "transcriptionFailedTitle": "فشل التفريغ النصي",
+    "microphoneBusyTitle": "Microphone In Use",
+    "microphoneBusy": "The microphone is already in use. Finish or cancel the current recording, then try again."
   },
   "notices": {
     "errorOne": "{{n}} خطأ",
@@ -996,5 +998,19 @@
     "learnMore": "كيفية الإصلاح",
     "recorderBlocked": "لا يمكن تسجيل الاختصارات الآن — يحجب Secure Input في macOS أحداث المفاتيح. عالج تحذير Secure Input أولاً.",
     "dismiss": "تجاهل"
+  },
+  "reader": {
+    "title": "Handy Reader",
+    "reading": "Reading the selection…",
+    "waiting": "Waiting for the model…",
+    "recording": "Listening for your follow-up…",
+    "occupied": "The microphone is busy. This request did not start.",
+    "unconfirmed": "Write was not confirmed. The candidate is still here.",
+    "written": "Written",
+    "adopt": "Adopt",
+    "copy": "Copy",
+    "noModel": "Configure a post-process model first.",
+    "modelFailed": "The reader model did not reply.",
+    "emptySpeech": "No speech was heard."
   }
 }

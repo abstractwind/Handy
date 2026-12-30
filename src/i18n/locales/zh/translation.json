@@ -959,7 +959,23 @@
     "filePostProcessFailedTitle": "已转录，未经后处理",
     "filePostProcessFailed": "后处理未完成，因此按原样保存转录内容。",
     "fileTranscriptionFailedTitle": "文件转录失败",
-    "transcriptionFailedTitle": "转录失败"
+    "transcriptionFailedTitle": "转录失败",
+    "microphoneBusyTitle": "麦克风占用中",
+    "microphoneBusy": "麦克风正在使用。请先结束或取消当前录音，再试一次。"
+  },
+  "reader": {
+    "title": "Handy Reader",
+    "reading": "正在读取选文…",
+    "waiting": "正在等待模型…",
+    "recording": "正在听你的补充…",
+    "occupied": "麦克风正被占用，这次没有开始。",
+    "unconfirmed": "未能确认写入。候选稿还留在这里。",
+    "written": "已写入",
+    "adopt": "采用",
+    "copy": "复制",
+    "noModel": "请先配置后处理模型。",
+    "modelFailed": "读者模型没有返回结果。",
+    "emptySpeech": "没有听到语音。"
   },
   "notices": {
     "errorOne": "{{n}} 个错误",
