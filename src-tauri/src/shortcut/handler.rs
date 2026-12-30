@@ -34,6 +34,11 @@ pub fn handle_shortcut_event(
 ) {
     let settings = get_settings(app);
 
+    if crate::reader::is_reader_binding(binding_id) {
+        crate::reader::on_shortcut(app, is_pressed);
+        return;
+    }
+
     // Transcribe bindings are handled by the coordinator.
     if is_transcribe_binding(binding_id) {
         if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
@@ -58,11 +63,15 @@ pub fn handle_shortcut_event(
         return;
     };
 
-    // Cancel binding: only fires when recording and key is pressed
+    // Cancel binding: fires when recording, or when the reader card is open.
     if binding_id == "cancel" {
         let audio_manager = app.state::<Arc<AudioRecordingManager>>();
-        if audio_manager.is_recording() && is_pressed {
-            action.start(app, binding_id, hotkey_string);
+        if is_pressed && (audio_manager.is_recording() || crate::reader::card_visible(app)) {
+            if crate::reader::card_visible(app) && !audio_manager.is_recording() {
+                crate::reader::dismiss(app);
+            } else {
+                action.start(app, binding_id, hotkey_string);
+            }
         }
         return;
     }

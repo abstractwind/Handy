@@ -957,14 +957,7 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
 pub fn get_default_settings() -> AppSettings {
-    #[cfg(target_os = "windows")]
-    let default_shortcut = "ctrl+space";
-    #[cfg(target_os = "macos")]
-    let default_shortcut = "option+space";
-    #[cfg(target_os = "linux")]
-    let default_shortcut = "ctrl+alt+space";
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    let default_shortcut = "alt+space";
+    let default_shortcut = crate::reader::identity_defaults::transcribe();
 
     let mut bindings = HashMap::new();
     bindings.insert(
@@ -977,14 +970,7 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: default_shortcut.to_string(),
         },
     );
-    #[cfg(target_os = "windows")]
-    let default_post_process_shortcut = "ctrl+shift+space";
-    #[cfg(target_os = "macos")]
-    let default_post_process_shortcut = "option+shift+space";
-    #[cfg(target_os = "linux")]
-    let default_post_process_shortcut = "ctrl+alt+shift+space";
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    let default_post_process_shortcut = "alt+shift+space";
+    let default_post_process_shortcut = crate::reader::identity_defaults::post_process();
 
     bindings.insert(
         "transcribe_with_post_process".to_string(),
@@ -1007,6 +993,19 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: "escape".to_string(),
         },
     );
+    if crate::reader::is_active() {
+        let reader_shortcut = crate::reader::identity_defaults::reader();
+        bindings.insert(
+            "reader".to_string(),
+            ShortcutBinding {
+                id: "reader".to_string(),
+                name: "Handy Reader".to_string(),
+                description: "Reads the current selection without taking focus.".to_string(),
+                default_binding: reader_shortcut.to_string(),
+                current_binding: reader_shortcut.to_string(),
+            },
+        );
+    }
 
     AppSettings {
         settings_schema_version: default_settings_schema_version(),

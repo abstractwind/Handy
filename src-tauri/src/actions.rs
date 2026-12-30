@@ -518,6 +518,11 @@ impl ShortcutAction for TranscribeAction {
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
+        if !crate::reader::allow_dictation_start(app) {
+            debug!("Dictation refused because the reader currently holds the microphone");
+            return;
+        }
+
         // Load model in the background
         let tm = app.state::<Arc<TranscriptionManager>>();
         let rm = app.state::<Arc<AudioRecordingManager>>();
@@ -540,6 +545,7 @@ impl ShortcutAction for TranscribeAction {
         if !tm.is_model_loaded() {
             if selected_model.is_empty() {
                 warn!("Not starting recording: no model is selected");
+                crate::reader::release_dictation_mic();
                 tm.raise_no_model_selected();
                 return;
             }
@@ -548,6 +554,7 @@ impl ShortcutAction for TranscribeAction {
                 .get_model_path(&selected_model)
             {
                 warn!("Not starting recording: no model can transcribe it ({})", e);
+                crate::reader::release_dictation_mic();
                 if !load_started {
                     tm.raise_model_load_failed(&selected_model, &e);
                 }
@@ -678,6 +685,7 @@ impl ShortcutAction for TranscribeAction {
             // Dynamically register the cancel shortcut in a separate task to avoid deadlock
             shortcut::register_cancel_shortcut(app);
         } else {
+            crate::reader::release_dictation_mic();
             // Starting failed (for example due to blocked microphone permissions).
             // Revert UI state so we don't stay stuck in the recording overlay.
             tm.cancel_stream();
@@ -705,6 +713,7 @@ impl ShortcutAction for TranscribeAction {
 
         // Unregister the cancel shortcut when transcription stops
         shortcut::unregister_cancel_shortcut(app);
+        crate::reader::release_dictation_mic();
 
         let stop_time = Instant::now();
         debug!("TranscribeAction::stop called for binding: {}", binding_id);

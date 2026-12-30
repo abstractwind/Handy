@@ -244,6 +244,9 @@ pub fn cancel_current_operation(app: &AppHandle) {
     // doesn't wait for the cancelled work, so it never blocks this thread.
     tm.maybe_unload_immediately("cancellation");
 
+    crate::reader::release_dictation_mic();
+    crate::reader::cancel_if_active(app);
+
     // Notify coordinator so it can keep lifecycle state coherent.
     if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
         coordinator.notify_cancel(recording_was_active);
