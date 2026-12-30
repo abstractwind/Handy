@@ -29,6 +29,7 @@ pub struct ReaderCardState {
     pub reply: Option<String>,
     pub candidate: Option<String>,
     pub status: Option<String>,
+    pub writable: bool,
     pub round: u64,
     pub request: u64,
 }
@@ -143,11 +144,12 @@ fn macos_watch_outside_click(app: AppHandle) {
     let _ = app.run_on_main_thread({
         let app = app.clone();
         move || {
+            let click_app = app.clone();
             let handler = block2::RcBlock::new(move |_event: NonNull<NSEvent>| {
-                if !crate::reader::card_visible(&app) {
+                if !crate::reader::card_visible(&click_app) {
                     return;
                 }
-                if let Some(window) = app.get_webview_window(CARD_LABEL) {
+                if let Some(window) = click_app.get_webview_window(CARD_LABEL) {
                     if let (Ok(cursor), Ok(position), Ok(size)) = (
                         window.cursor_position(),
                         window.outer_position(),
@@ -158,17 +160,33 @@ fn macos_watch_outside_click(app: AppHandle) {
                             && cursor.x <= (position.x + size.width as i32) as f64
                             && cursor.y <= (position.y + size.height as i32) as f64;
                         if inside {
+                            crate::reader::note_inside_click_for(&click_app);
                             return;
                         }
                     }
                 }
-                crate::reader::dismiss(&app);
+                if crate::reader::should_ignore_outside_click_for(&click_app) {
+                    return;
+                }
+                crate::reader::dismiss(&click_app);
             });
             NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
-                NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown,
+                NSEventMask::LeftMouseDown
+                    | NSEventMask::RightMouseDown
+                    | NSEventMask::OtherMouseDown,
                 &handler,
             );
             std::mem::forget(handler);
+
+            let scroll_app = app.clone();
+            let scroll_handler = block2::RcBlock::new(move |_event: NonNull<NSEvent>| {
+                crate::reader::note_reader_scroll(&scroll_app);
+            });
+            NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+                NSEventMask::ScrollWheel,
+                &scroll_handler,
+            );
+            std::mem::forget(scroll_handler);
         }
     });
 }

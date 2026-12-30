@@ -951,6 +951,16 @@ impl ShortcutAction for TranscribeAction {
                                                         NoticeSource::Dictation,
                                                     )),
                                                 ),
+                                                Err(e) if e.contains("clipboard busy") => {
+                                                    debug!("Dictation paste refused because the clipboard is busy");
+                                                    (
+                                                        TranscriptionOutcome::Failed,
+                                                        Some(Notice::new(
+                                                            NoticeCode::ClipboardBusy,
+                                                            NoticeSource::Dictation,
+                                                        )),
+                                                    )
+                                                }
                                                 Err(e) => {
                                                     error!("Failed to paste transcription: {}", e);
                                                     (

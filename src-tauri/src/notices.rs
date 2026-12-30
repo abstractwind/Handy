@@ -52,6 +52,7 @@ pub enum NoticeCode {
     FileTranscriptionFailed,
     FilePostProcessFailed,
     MicrophoneBusy,
+    ClipboardBusy,
 }
 
 impl NoticeCode {
@@ -67,9 +68,10 @@ impl NoticeCode {
             | Self::ModelLoadFailed
             | Self::NoModelSelected
             | Self::FileTranscriptionFailed => NoticeLevel::Error,
-            Self::PostProcessFailed | Self::FilePostProcessFailed | Self::MicrophoneBusy => {
-                NoticeLevel::Warning
-            }
+            Self::PostProcessFailed
+            | Self::FilePostProcessFailed
+            | Self::MicrophoneBusy
+            | Self::ClipboardBusy => NoticeLevel::Warning,
         }
     }
 
@@ -89,6 +91,7 @@ impl NoticeCode {
             Self::FileTranscriptionFailed => &strings.file_transcription_failed_title,
             Self::FilePostProcessFailed => &strings.file_post_process_failed_title,
             Self::MicrophoneBusy => &strings.microphone_busy_title,
+            Self::ClipboardBusy => &strings.clipboard_busy_title,
         }
     }
 }

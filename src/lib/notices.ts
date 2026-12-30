@@ -62,6 +62,10 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "errors.microphoneBusyTitle",
     explanation: (t) => t("errors.microphoneBusy"),
   },
+  ClipboardBusy: {
+    title: "errors.clipboardBusyTitle",
+    explanation: (t) => t("errors.clipboardBusy"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

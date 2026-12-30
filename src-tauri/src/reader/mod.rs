@@ -1,16 +1,24 @@
-//! Handy Reader M1: first-reader loop around a safe selection.
+//! Handy Reader: first-reader loop around a safe selection, with M2
+//! write-back, clipboard, hold, and silent-follow-up hardening.
 //!
 //! Fn / Ctrl+Fn stay on the existing dictation paths. Ctrl+Option reads the
 //! current selection, shows a non-focus card, and never writes unless the
 //! user explicitly adopts a candidate.
 
 mod card;
+mod clip_mutex;
+mod clipboard_backup;
+mod editability;
+mod hold;
 mod identity;
 mod live;
 mod mutex;
+mod offset;
+mod pointer;
 mod prompt;
 mod selection;
 mod session;
+mod speech;
 mod writeback;
 
 #[cfg(target_os = "macos")]
@@ -29,7 +37,12 @@ pub mod identity_defaults {
         super::identity::default_reader_shortcut()
     }
 }
+pub use clip_mutex::ClipGuard;
 pub use mutex::{MicDecision, MicOwner, MicRequest};
+
+pub fn try_acquire_dictation_clipboard() -> Result<ClipGuard, clip_mutex::ClipOwner> {
+    ClipGuard::try_acquire(clip_mutex::ClipOwner::Dictation)
+}
 
 use crate::audio_toolkit::VadPolicy;
 use crate::llm_client;
@@ -38,16 +51,21 @@ use crate::managers::transcription::TranscriptionManager;
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::settings::get_settings;
 use card::{emit_state, hide_card, phase_name, show_card, ReaderCardState};
+use hold::{effective_hold_ms, HoldDecision, HoldEvent, HoldGate, DEFAULT_HOLD_MS};
 use mutex::{release, try_acquire};
+use pointer::{PointerGuard, PointerKind};
 use prompt::{
     candidate_for_follow_up, first_read_user_prompt, follow_up_user_prompt, parse_model_output,
     user_asked_for_replacement, FIRST_READ_SYSTEM, FOLLOW_UP_SYSTEM,
 };
 use selection::read_and_classify;
 use session::{CardPhase, ReaderSession, RoundToken};
+use speech::FollowUpAudio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tauri::{AppHandle, Manager};
-use writeback::{TargetSnapshot, WriteOutcome};
+use writeback::{RefuseReason, TargetSnapshot, WriteOutcome};
 
 const READER_BINDING: &str = "reader_followup";
 
@@ -55,6 +73,8 @@ pub struct ReaderRuntime {
     session: Mutex<ReaderSession>,
     target: Mutex<Option<TargetSnapshot>>,
     last_spoken: Mutex<Option<String>>,
+    hold: Mutex<HoldGate>,
+    pointer: Mutex<PointerGuard>,
 }
 
 impl ReaderRuntime {
@@ -63,8 +83,17 @@ impl ReaderRuntime {
             session: Mutex::new(ReaderSession::new()),
             target: Mutex::new(None),
             last_spoken: Mutex::new(None),
+            hold: Mutex::new(HoldGate::new(DEFAULT_HOLD_MS)),
+            pointer: Mutex::new(PointerGuard::new()),
         }
     }
+}
+
+static HOLD_GENERATION: AtomicU64 = AtomicU64::new(0);
+static CLOCK_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+fn now_ms() -> u64 {
+    CLOCK_START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 pub fn init(app: &AppHandle) {
@@ -121,10 +150,146 @@ pub fn release_dictation_mic() {
     }
 }
 
+pub fn note_reader_scroll(app: &AppHandle) {
+    if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+        let phase = runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .phase()
+            .clone();
+        let stage = pointer::stage_from_phase(card::phase_name(&phase));
+        let _ = runtime
+            .pointer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .should_dismiss(
+                stage,
+                pointer::scroll_kind(false, false, false),
+                now_ms(),
+                false,
+            );
+        let _ = runtime
+            .hold
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .on_event(HoldEvent::Scroll { at_ms: now_ms() });
+    }
+}
+
+pub fn note_reader_extra_key(app: &AppHandle) {
+    if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+        let _ = runtime
+            .hold
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .on_event(HoldEvent::ExtraKey { at_ms: now_ms() });
+    }
+}
+
+pub fn note_inside_click_for(app: &AppHandle) {
+    if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+        let phase = runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .phase()
+            .clone();
+        let stage = pointer::stage_from_phase(card::phase_name(&phase));
+        let _ = runtime
+            .pointer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .should_dismiss(stage, PointerKind::InsideClick, now_ms(), false);
+    }
+}
+
+pub fn should_ignore_outside_click_for(app: &AppHandle) -> bool {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return false;
+    };
+    let phase = runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .phase()
+        .clone();
+    let stage = pointer::stage_from_phase(card::phase_name(&phase));
+    let modifiers_held = false;
+    let dismiss = runtime
+        .pointer
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .should_dismiss(stage, PointerKind::OutsideClick, now_ms(), modifiers_held);
+    !dismiss
+        && matches!(
+            phase,
+            CardPhase::Reading
+                | CardPhase::WaitingModel
+                | CardPhase::RecordingFollowUp
+                | CardPhase::ShowingReply
+                | CardPhase::WriteUnconfirmed
+                | CardPhase::Occupied
+        )
+}
+
 pub fn on_shortcut(app: &AppHandle, is_pressed: bool) {
-    if !is_active() || !is_pressed {
+    if !is_active() {
         return;
     }
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return;
+    };
+
+    let configured = get_settings(app).reader_hold_ms;
+    let hold_ms = effective_hold_ms(configured);
+    runtime
+        .hold
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .set_hold_ms(hold_ms);
+
+    if is_pressed {
+        let generation = HOLD_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        runtime
+            .hold
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .on_event(HoldEvent::Press { at_ms: now_ms() });
+        start_hold_watch(app);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(hold_ms));
+            if HOLD_GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+                return;
+            };
+            let decision = runtime
+                .hold
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .on_event(HoldEvent::Tick { at_ms: now_ms() });
+            if decision == HoldDecision::Fire {
+                dispatch_reader_action(&app);
+            }
+        });
+        return;
+    }
+
+    HOLD_GENERATION.fetch_add(1, Ordering::SeqCst);
+    let decision = runtime
+        .hold
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .on_event(HoldEvent::Release { at_ms: now_ms() });
+    if decision == HoldDecision::Fire {
+        dispatch_reader_action(app);
+    }
+}
+
+fn dispatch_reader_action(app: &AppHandle) {
     let Some(runtime) = app.try_state::<ReaderRuntime>() else {
         return;
     };
@@ -146,7 +311,68 @@ pub fn on_shortcut(app: &AppHandle, is_pressed: bool) {
     }
 }
 
+fn start_hold_watch(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        macos_hold_watch(app.clone());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_hold_watch(app: AppHandle) {
+    use objc2_app_kit::{NSEvent, NSEventMask};
+    use std::ptr::NonNull;
+    use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+    if WATCHING.swap(true, AtomicOrdering::SeqCst) {
+        return;
+    }
+    let _ = app.run_on_main_thread({
+        let app = app.clone();
+        move || {
+            let key_app = app.clone();
+            let key_handler = block2::RcBlock::new(move |_event: NonNull<NSEvent>| {
+                crate::reader::note_reader_extra_key(&key_app);
+            });
+            NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+                NSEventMask::KeyDown,
+                &key_handler,
+            );
+            std::mem::forget(key_handler);
+
+            let scroll_app = app.clone();
+            let scroll_handler = block2::RcBlock::new(move |_event: NonNull<NSEvent>| {
+                crate::reader::note_reader_scroll(&scroll_app);
+            });
+            NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+                NSEventMask::ScrollWheel,
+                &scroll_handler,
+            );
+            std::mem::forget(scroll_handler);
+        }
+    });
+}
+
 pub fn dismiss(app: &AppHandle) {
+    if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+        let phase = runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .phase()
+            .clone();
+        let stage = pointer::stage_from_phase(card::phase_name(&phase));
+        let _ = runtime
+            .pointer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .should_dismiss(stage, PointerKind::Escape, now_ms(), false);
+    }
     cancel_reader_recording(app);
     if let Some(runtime) = app.try_state::<ReaderRuntime>() {
         runtime
@@ -156,6 +382,7 @@ pub fn dismiss(app: &AppHandle) {
             .dismiss();
         *runtime.target.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
+    clip_mutex::release_any();
     hide_card(app);
 }
 
@@ -172,12 +399,15 @@ fn begin_first_read(app: &AppHandle) {
     };
 
     let target = live::current_target().ok();
+    let writable = target.as_ref().is_some_and(|snapshot| snapshot.writable);
     let Some(runtime) = app.try_state::<ReaderRuntime>() else {
         return;
     };
     let token = {
         let mut session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
-        session.begin_read(text.clone())
+        let token = session.begin_read(text.clone());
+        session.set_writable(writable);
+        token
     };
     *runtime.target.lock().unwrap_or_else(|e| e.into_inner()) = target;
     publish(app);
@@ -239,6 +469,7 @@ fn finish_follow_up_recording(app: &AppHandle) {
     let rm = app.state::<Arc<AudioRecordingManager>>();
     let generation = rm.cancel_generation();
     let samples = rm.stop_recording(READER_BINDING, generation);
+    let digital_silence = rm.last_input_silent();
     crate::shortcut::unregister_cancel_shortcut(app);
     release(MicOwner::Reader);
 
@@ -265,7 +496,19 @@ fn finish_follow_up_recording(app: &AppHandle) {
             }
             _ => String::new(),
         };
-        if spoken.trim().is_empty() {
+        let audio = FollowUpAudio {
+            transcript: spoken.clone(),
+            digital_silence,
+            no_speech: speech::looks_like_no_speech(&spoken),
+        };
+        if !speech::should_call_follow_up_model(&audio) {
+            if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+                runtime
+                    .session
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .restore_after_empty_speech();
+            }
             publish_status(&app, Some("empty-speech"));
             return;
         }
@@ -405,6 +648,7 @@ fn publish_status(app: &AppHandle, status: Option<&str>) {
             reply: session.reply().map(str::to_string),
             candidate: session.candidate().map(str::to_string),
             status: status.map(str::to_string),
+            writable: session.writable(),
             round: session.current_token().round,
             request: session.current_token().request,
         },
@@ -430,7 +674,14 @@ pub fn reader_copy_candidate(app: AppHandle) -> Result<(), String> {
         .candidate()
         .map(str::to_string)
         .ok_or_else(|| "no candidate".to_string())?;
-    live::copy_candidate_only(&app, &candidate)
+    match live::copy_candidate_only(&app, &candidate) {
+        Ok(()) => Ok(()),
+        Err(err) if err.contains("clipboard busy") => {
+            publish_status(&app, Some("clipboard-busy"));
+            Err(err)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 #[tauri::command]
@@ -440,7 +691,14 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
         return Err("reader inactive".into());
     };
     let (token, candidate) = {
-        let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+        let mut session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+        if !session.writable() {
+            publish_status(&app, Some("copy-only"));
+            return Ok("copy-only".into());
+        }
+        if !session.begin_adopt() {
+            return Ok("busy".into());
+        }
         (
             session.current_token(),
             session
@@ -456,7 +714,14 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
         .clone()
         .ok_or_else(|| "original target missing".to_string())?;
 
-    match live::adopt_candidate(&app, &original, &candidate) {
+    let outcome = live::adopt_candidate(&app, &original, &candidate);
+    runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .end_adopt();
+
+    match outcome {
         WriteOutcome::Written => {
             runtime
                 .session
@@ -472,7 +737,42 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
                 .dismiss();
             Ok("written".into())
         }
-        WriteOutcome::Unconfirmed | WriteOutcome::Refused(_) => {
+        WriteOutcome::MaybeWritten => {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .mark_write_unconfirmed(token);
+            publish_status(&app, Some("maybe-written"));
+            show_card(&app, None);
+            Ok("maybe-written".into())
+        }
+        WriteOutcome::Unconfirmed => {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .mark_write_unconfirmed(token);
+            publish_status(&app, Some("unconfirmed"));
+            show_card(&app, None);
+            Ok("unconfirmed".into())
+        }
+        WriteOutcome::Refused(RefuseReason::ClipboardBusy) => {
+            publish_status(&app, Some("clipboard-busy"));
+            show_card(&app, None);
+            Ok("clipboard-busy".into())
+        }
+        WriteOutcome::Refused(RefuseReason::ClipboardUnsafe) => {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .mark_write_unconfirmed(token);
+            publish_status(&app, Some("clipboard-unsafe"));
+            show_card(&app, None);
+            Ok("clipboard-unsafe".into())
+        }
+        WriteOutcome::Refused(_) => {
             runtime
                 .session
                 .lock()

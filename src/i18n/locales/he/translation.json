@@ -961,7 +961,9 @@
     "fileTranscriptionFailedTitle": "תמלול הקובץ נכשל",
     "transcriptionFailedTitle": "התמלול נכשל",
     "microphoneBusyTitle": "Microphone In Use",
-    "microphoneBusy": "The microphone is already in use. Finish or cancel the current recording, then try again."
+    "microphoneBusy": "The microphone is already in use. Finish or cancel the current recording, then try again.",
+    "clipboardBusyTitle": "Clipboard In Use",
+    "clipboardBusy": "The clipboard is already in use. Finish the current paste, then try again."
   },
   "notices": {
     "errorOne": "{{n}} שגיאה",
@@ -1011,6 +1013,10 @@
     "copy": "Copy",
     "noModel": "Configure a post-process model first.",
     "modelFailed": "The reader model did not reply.",
-    "emptySpeech": "No speech was heard."
+    "emptySpeech": "No speech was heard.",
+    "copyOnly": "This field is read-only. Copy the draft instead of adopting it.",
+    "clipboardBusy": "The clipboard is busy. This action did not start.",
+    "clipboardUnsafe": "The clipboard cannot be backed up safely, so nothing was overwritten.",
+    "maybeWritten": "The page may have changed. Check it first. The candidate is still here."
   }
 }

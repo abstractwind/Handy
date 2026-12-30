@@ -415,6 +415,10 @@ pub struct AppSettings {
     /// anything shorter is a tap that locks recording on.
     #[serde(default = "default_hold_threshold_ms")]
     pub hold_threshold_ms: u64,
+    /// Reader Ctrl+Option must stay down this long before the card opens or
+    /// a follow-up recording starts or stops.
+    #[serde(default = "default_reader_hold_ms")]
+    pub reader_hold_ms: u64,
     #[serde(default)]
     pub audio_feedback: bool,
     #[serde(default = "default_audio_feedback_volume")]
@@ -586,6 +590,10 @@ fn default_settings_schema_version() -> u32 {
 
 fn default_hold_threshold_ms() -> u64 {
     300
+}
+
+fn default_reader_hold_ms() -> u64 {
+    100
 }
 
 fn default_always_on_microphone() -> bool {
@@ -1012,6 +1020,7 @@ pub fn get_default_settings() -> AppSettings {
         bindings,
         shortcut_activation: ShortcutActivation::default(),
         hold_threshold_ms: default_hold_threshold_ms(),
+        reader_hold_ms: default_reader_hold_ms(),
         audio_feedback: false,
         audio_feedback_volume: default_audio_feedback_volume(),
         sound_theme: default_sound_theme(),

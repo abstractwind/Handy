@@ -14,6 +14,7 @@ export interface ReaderCardState {
   reply: string | null;
   candidate: string | null;
   status: string | null;
+  writable?: boolean;
   round: number;
   request: number;
 }
@@ -24,6 +25,14 @@ export const shouldShowCandidateActions = (
   Boolean(state.candidate) &&
   (state.phase === "reply" || state.phase === "unconfirmed");
 
+export const shouldShowAdopt = (
+  state: Pick<ReaderCardState, "candidate" | "phase" | "writable">,
+): boolean => shouldShowCandidateActions(state) && state.writable === true;
+
+export const shouldShowCopy = (
+  state: Pick<ReaderCardState, "candidate" | "phase">,
+): boolean => shouldShowCandidateActions(state);
+
 export const isStaleCardEvent = (
   current: Pick<ReaderCardState, "round" | "request"> | null,
   incoming: Pick<ReaderCardState, "round" | "request">,
@@ -32,3 +41,5 @@ export const isStaleCardEvent = (
   if (incoming.round < current.round) return true;
   return incoming.round === current.round && incoming.request < current.request;
 };
+
+export const adoptClickAllowed = (adopting: boolean): boolean => !adopting;

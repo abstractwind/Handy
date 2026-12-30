@@ -900,6 +900,23 @@ fn sends_keys(paste_method: PasteMethod) -> bool {
 /// Pastes `text` into the focused app. Call from a worker thread, never the main
 /// thread: it sleeps between steps (input injection hops via `with_enigo`).
 pub fn paste(text: String, app_handle: AppHandle) -> Result<PasteOutcome, String> {
+    let _reader_clip = if crate::reader::is_active() {
+        match crate::reader::try_acquire_dictation_clipboard() {
+            Ok(guard) => Some(guard),
+            Err(_) => {
+                crate::notices::raise(
+                    &app_handle,
+                    crate::notices::Notice::new(
+                        crate::notices::NoticeCode::ClipboardBusy,
+                        crate::notices::NoticeSource::Dictation,
+                    ),
+                );
+                return Err("clipboard busy".into());
+            }
+        }
+    } else {
+        None
+    };
     let _paste = PASTE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let settings = get_settings(&app_handle);
 

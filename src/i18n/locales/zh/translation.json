@@ -961,7 +961,9 @@
     "fileTranscriptionFailedTitle": "文件转录失败",
     "transcriptionFailedTitle": "转录失败",
     "microphoneBusyTitle": "麦克风占用中",
-    "microphoneBusy": "麦克风正在使用。请先结束或取消当前录音，再试一次。"
+    "microphoneBusy": "麦克风正在使用。请先结束或取消当前录音，再试一次。",
+    "clipboardBusyTitle": "剪贴板占用中",
+    "clipboardBusy": "剪贴板正在使用。请先结束当前粘贴，再试一次。"
   },
   "reader": {
     "title": "Handy Reader",
@@ -975,7 +977,11 @@
     "copy": "复制",
     "noModel": "请先配置后处理模型。",
     "modelFailed": "读者模型没有返回结果。",
-    "emptySpeech": "没有听到语音。"
+    "emptySpeech": "没有听到语音。",
+    "copyOnly": "这里不能直接改写。请复制候选稿，不要点采用。",
+    "clipboardBusy": "剪贴板正被占用，这次没有开始。",
+    "clipboardUnsafe": "剪贴板没法安全备份，所以没有覆盖。",
+    "maybeWritten": "页面可能已经变了，请先核对。候选稿还留在这里。"
   },
   "notices": {
     "errorOne": "{{n}} 个错误",
