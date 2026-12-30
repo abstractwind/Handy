@@ -2537,8 +2537,10 @@ version = "0.10.3"
 dependencies = [
  "anyhow",
  "arboard",
+ "block2",
  "chrono",
  "clap",
+ "core-foundation 0.10.1",
  "earshot",
  "enigo",
  "env_filter",
