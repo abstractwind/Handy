@@ -14,7 +14,10 @@ pub enum CardPhase {
     Reading,
     WaitingModel,
     ShowingReply,
+    OpeningMic,
     RecordingFollowUp,
+    Transcribing,
+    Retryable,
     Occupied,
     WriteUnconfirmed,
     Written,
@@ -30,6 +33,9 @@ pub struct ReaderSession {
     candidate: Option<String>,
     writable: bool,
     adopting: bool,
+    pinned_question: Option<String>,
+    question_is_excerpt: bool,
+    supplements: Vec<String>,
 }
 
 impl Default for ReaderSession {
@@ -43,6 +49,9 @@ impl Default for ReaderSession {
             candidate: None,
             writable: false,
             adopting: false,
+            pinned_question: None,
+            question_is_excerpt: false,
+            supplements: Vec::new(),
         }
     }
 }
@@ -79,6 +88,38 @@ impl ReaderSession {
         self.reply.as_deref()
     }
 
+    pub fn pinned_question(&self) -> Option<&str> {
+        self.pinned_question.as_deref()
+    }
+
+    pub fn question_is_excerpt(&self) -> bool {
+        self.question_is_excerpt
+    }
+
+    pub fn supplements(&self) -> &[String] {
+        &self.supplements
+    }
+
+    pub fn merged_supplement(&self) -> Option<String> {
+        let joined = super::merge::joined_supplements(&self.supplements);
+        if joined.is_empty() {
+            None
+        } else {
+            Some(joined)
+        }
+    }
+
+    pub fn has_voice_supplement(&self) -> bool {
+        !self.supplements.is_empty()
+    }
+
+    pub fn reader_holds_capture(&self) -> bool {
+        matches!(
+            self.phase,
+            CardPhase::OpeningMic | CardPhase::RecordingFollowUp | CardPhase::Transcribing
+        )
+    }
+
     pub fn writable(&self) -> bool {
         self.writable
     }
@@ -92,11 +133,14 @@ impl ReaderSession {
         self.round = self.round.saturating_add(1);
         self.request = self.request.saturating_add(1);
         self.phase = CardPhase::Reading;
-        self.selection = Some(selection);
+        self.selection = Some(selection.clone());
         self.reply = None;
         self.candidate = None;
         self.writable = false;
         self.adopting = false;
+        self.pinned_question = Some(selection);
+        self.question_is_excerpt = true;
+        self.supplements.clear();
         self.current_token()
     }
 
@@ -112,9 +156,62 @@ impl ReaderSession {
         if !self.is_visible() || self.selection.is_none() {
             return None;
         }
+        if matches!(
+            self.phase,
+            CardPhase::OpeningMic | CardPhase::RecordingFollowUp | CardPhase::Transcribing
+        ) {
+            return None;
+        }
+        self.pin_question_for_speech();
         self.request = self.request.saturating_add(1);
-        self.phase = CardPhase::RecordingFollowUp;
+        self.phase = CardPhase::OpeningMic;
         Some(self.current_token())
+    }
+
+    pub fn mark_listening(&mut self) {
+        if matches!(self.phase, CardPhase::OpeningMic) {
+            self.phase = CardPhase::RecordingFollowUp;
+        }
+    }
+
+    pub fn mark_transcribing(&mut self) {
+        if matches!(
+            self.phase,
+            CardPhase::OpeningMic | CardPhase::RecordingFollowUp
+        ) {
+            self.phase = CardPhase::Transcribing;
+        }
+    }
+
+    fn pin_question_for_speech(&mut self) {
+        if let Some(reply) = self.reply.clone() {
+            self.pinned_question = Some(reply);
+            self.question_is_excerpt = false;
+        } else if let Some(selection) = self.selection.clone() {
+            self.pinned_question = Some(excerpt(&selection));
+            self.question_is_excerpt = true;
+        }
+    }
+
+    pub fn append_supplement(&mut self, spoken: &str) {
+        self.supplements = super::merge::merge_supplement(&self.supplements, spoken);
+    }
+
+    pub fn mark_retryable(&mut self) {
+        if self.is_visible() {
+            self.phase = CardPhase::Retryable;
+        }
+    }
+
+    pub fn interrupt_keep_card(&mut self) {
+        if self.is_visible() {
+            self.request = self.request.saturating_add(1);
+            self.phase = if self.reply.is_some() || self.has_voice_supplement() {
+                CardPhase::ShowingReply
+            } else {
+                CardPhase::Reading
+            };
+        }
     }
 
     pub fn mark_occupied(&mut self) {
@@ -133,6 +230,12 @@ impl ReaderSession {
         if !self.token_is_current(token) {
             return false;
         }
+        if matches!(
+            self.phase,
+            CardPhase::OpeningMic | CardPhase::RecordingFollowUp | CardPhase::Transcribing
+        ) {
+            return false;
+        }
         self.reply = Some(reply);
         self.candidate = candidate;
         self.phase = CardPhase::ShowingReply;
@@ -148,15 +251,27 @@ impl ReaderSession {
         self.candidate = None;
         self.writable = false;
         self.adopting = false;
+        self.pinned_question = None;
+        self.question_is_excerpt = false;
+        self.supplements.clear();
     }
 
     /// Empty follow-up speech keeps the selection, discussion, and candidate.
     pub fn restore_after_empty_speech(&mut self) {
         if matches!(
             self.phase,
-            CardPhase::RecordingFollowUp | CardPhase::WaitingModel | CardPhase::Occupied
+            CardPhase::OpeningMic
+                | CardPhase::RecordingFollowUp
+                | CardPhase::Transcribing
+                | CardPhase::WaitingModel
+                | CardPhase::Occupied
+                | CardPhase::Retryable
         ) {
-            self.phase = CardPhase::ShowingReply;
+            self.phase = if self.reply.is_some() {
+                CardPhase::ShowingReply
+            } else {
+                CardPhase::Reading
+            };
         }
     }
 
@@ -195,6 +310,11 @@ impl ReaderSession {
     pub fn token_is_current(&self, token: RoundToken) -> bool {
         token.round == self.round && token.request == self.request && self.is_visible()
     }
+}
+
+fn excerpt(selection: &str) -> String {
+    let trimmed = selection.trim();
+    super::merge::first_sentence(trimmed)
 }
 
 /// Drop a late reply when a newer round already started.
@@ -238,6 +358,9 @@ mod tests {
         let first = session.begin_read("source text".into());
         session.apply_reply(first, "summary".into(), None);
         let follow = session.begin_follow_up().expect("card is visible");
+        session.mark_listening();
+        session.mark_transcribing();
+        session.mark_waiting(follow);
         assert_ne!(first.request, follow.request);
         assert_eq!(first.round, follow.round);
         assert!(!session.apply_reply(first, "stale follow-up".into(), None));
@@ -262,6 +385,7 @@ mod tests {
         let token = session.begin_read("source text".into());
         session.apply_reply(token, "summary".into(), Some("draft".into()));
         session.begin_follow_up().expect("visible");
+        session.mark_listening();
         session.restore_after_empty_speech();
         assert_eq!(session.phase(), &CardPhase::ShowingReply);
         assert_eq!(session.selection(), Some("source text"));
@@ -290,5 +414,59 @@ mod tests {
         session.apply_reply(token, "summary".into(), Some("draft".into()));
         assert!(!session.begin_adopt());
         assert_eq!(session.candidate(), Some("draft"));
+    }
+
+    #[test]
+    fn follow_up_can_start_before_the_first_reply() {
+        let mut session = ReaderSession::new();
+        let first = session.begin_read("合成选文第一句。后面还有。".into());
+        session.mark_waiting(first);
+        let follow = session.begin_follow_up().expect("card visible");
+        assert_eq!(session.phase(), &CardPhase::OpeningMic);
+        assert!(session.question_is_excerpt());
+        assert_eq!(session.pinned_question(), Some("合成选文第一句。"));
+        session.mark_listening();
+        assert!(!session.apply_reply(first, "迟到首答不该换题".into(), None));
+        assert_eq!(session.pinned_question(), Some("合成选文第一句。"));
+        assert_eq!(session.reply(), None);
+        assert_eq!(follow.round, first.round);
+    }
+
+    #[test]
+    fn opening_the_mic_pins_the_arrived_first_reply() {
+        let mut session = ReaderSession::new();
+        let first = session.begin_read("source text".into());
+        session.apply_reply(first, "读者在问河流为何改道。".into(), None);
+        session.begin_follow_up().expect("visible");
+        assert!(!session.question_is_excerpt());
+        assert_eq!(session.pinned_question(), Some("读者在问河流为何改道。"));
+    }
+
+    #[test]
+    fn consecutive_supplements_merge_in_order() {
+        let mut session = ReaderSession::new();
+        let first = session.begin_read("source".into());
+        session.apply_reply(first, "summary".into(), None);
+        session.append_supplement("先补充主语");
+        session.append_supplement("再补充时间");
+        session.append_supplement("再补充时间");
+        assert_eq!(
+            session.merged_supplement().as_deref(),
+            Some("先补充主语\n再补充时间")
+        );
+    }
+
+    #[test]
+    fn late_reply_cannot_revive_or_overwrite_after_interrupt() {
+        let mut session = ReaderSession::new();
+        let token = session.begin_read("keep".into());
+        session.mark_waiting(token);
+        let follow = session.begin_follow_up().expect("visible");
+        session.interrupt_keep_card();
+        assert!(!session.apply_reply(follow, "late".into(), None));
+        assert!(session.is_visible());
+        session.dismiss();
+        assert!(!session.apply_reply(follow, "revive".into(), None));
+        assert!(!session.is_visible());
     }
 }

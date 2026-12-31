@@ -824,6 +824,8 @@ pub fn run(cli_args: CliArgs) {
             commands::history::update_recording_retention_period,
             reader::reader_dismiss,
             reader::reader_copy_candidate,
+            reader::reader_copy_supplement,
+            reader::reader_retry_follow_up,
             reader::reader_adopt_candidate,
             helpers::clamshell::is_laptop,
             notices::get_active_notices,

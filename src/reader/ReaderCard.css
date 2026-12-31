@@ -12,10 +12,13 @@
     "Segoe UI",
     sans-serif;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .reader-card h1 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 12px;
   font-weight: 600;
   opacity: 0.72;
@@ -24,6 +27,20 @@
 .reader-card p {
   margin: 0 0 8px;
   white-space: pre-wrap;
+}
+
+.reader-upper,
+.reader-lower {
+  min-height: 0;
+}
+
+.reader-upper {
+  flex: 1;
+  overflow: auto;
+}
+
+.reader-question {
+  font-weight: 600;
 }
 
 .reader-actions {
@@ -41,5 +58,36 @@
 
 .reader-status {
   opacity: 0.8;
+  font-size: 12px;
+}
+
+.reader-hint {
+  opacity: 0.7;
+  font-size: 12px;
+}
+
+.reader-meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 32px;
+  margin: 6px 0;
+}
+
+.reader-meter-bar {
+  width: 6px;
+  border-radius: 3px;
+  background: #7dd3fc;
+  display: inline-block;
+}
+
+.reader-timer {
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.reader-supplement-label {
+  opacity: 0.72;
   font-size: 12px;
 }

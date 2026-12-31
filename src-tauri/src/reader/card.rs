@@ -10,7 +10,7 @@ use tauri_nspanel::{tauri_panel, CollectionBehavior, PanelBuilder, PanelLevel, S
 
 const CARD_LABEL: &str = "reader_card";
 const CARD_WIDTH: f64 = 320.0;
-const CARD_HEIGHT: f64 = 220.0;
+const CARD_HEIGHT: f64 = 380.0;
 
 #[cfg(target_os = "macos")]
 tauri_panel! {
@@ -32,6 +32,13 @@ pub struct ReaderCardState {
     pub writable: bool,
     pub round: u64,
     pub request: u64,
+    pub pinned_question: Option<String>,
+    pub question_is_excerpt: bool,
+    pub supplement: Option<String>,
+    pub elapsed_ms: u64,
+    pub elapsed_label: Option<String>,
+    pub level: f32,
+    pub check_microphone: bool,
 }
 
 pub fn create_card(app: &AppHandle) {
@@ -114,6 +121,8 @@ pub fn hide_card(app: &AppHandle) {
         .try_state::<std::sync::Arc<crate::managers::audio::AudioRecordingManager>>()
         .map(|manager| manager.is_recording())
         .unwrap_or(false);
+    // Hidden cards drop Reader's Escape intercept immediately. Dictation
+    // keeps the cancel shortcut only while it is actually recording.
     if !recording {
         crate::shortcut::unregister_cancel_shortcut(app);
     }
@@ -168,7 +177,7 @@ fn macos_watch_outside_click(app: AppHandle) {
                 if crate::reader::should_ignore_outside_click_for(&click_app) {
                     return;
                 }
-                crate::reader::dismiss(&click_app);
+                crate::reader::on_outside_or_app_switch(&click_app);
             });
             NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
                 NSEventMask::LeftMouseDown
@@ -187,6 +196,29 @@ fn macos_watch_outside_click(app: AppHandle) {
                 &scroll_handler,
             );
             std::mem::forget(scroll_handler);
+
+            let switch_app = app.clone();
+            let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
+            let center = workspace.notificationCenter();
+            let switch_handler = block2::RcBlock::new(
+                move |_note: std::ptr::NonNull<objc2_foundation::NSNotification>| {
+                    if crate::reader::card_visible(&switch_app) {
+                        crate::reader::on_app_switch(&switch_app);
+                    }
+                },
+            );
+            let name = objc2_foundation::NSString::from_str(
+                "NSWorkspaceDidActivateApplicationNotification",
+            );
+            unsafe {
+                center.addObserverForName_object_queue_usingBlock(
+                    Some(&name),
+                    None,
+                    None,
+                    &switch_handler,
+                );
+            }
+            std::mem::forget(switch_handler);
         }
     });
 }
@@ -203,7 +235,10 @@ pub fn phase_name(phase: &CardPhase) -> &'static str {
         CardPhase::Reading => "reading",
         CardPhase::WaitingModel => "waiting",
         CardPhase::ShowingReply => "reply",
+        CardPhase::OpeningMic => "opening",
         CardPhase::RecordingFollowUp => "recording",
+        CardPhase::Transcribing => "transcribing",
+        CardPhase::Retryable => "retry",
         CardPhase::Occupied => "occupied",
         CardPhase::WriteUnconfirmed => "unconfirmed",
         CardPhase::Written => "written",

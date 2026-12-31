@@ -981,7 +981,22 @@
     "copyOnly": "这里不能直接改写。请复制候选稿，不要点采用。",
     "clipboardBusy": "剪贴板正被占用，这次没有开始。",
     "clipboardUnsafe": "剪贴板没法安全备份，所以没有覆盖。",
-    "maybeWritten": "页面可能已经变了，请先核对。候选稿还留在这里。"
+    "maybeWritten": "页面可能已经变了，请先核对。候选稿还留在这里。",
+    "openingMic": "正在打开麦克风",
+    "listening": "正在听",
+    "transcribing": "正在转写",
+    "speakDirectly": "首答还没到，可以直接口述。",
+    "tapToStop": "再轻按一次 Ctrl+Option 结束。",
+    "checkMic": "还没有有效输入，请检查麦克风。录音没有结束。",
+    "recordFailed": "麦克风没有打开，可以再试一次。",
+    "saveFailed": "这一轮没能保存，所以没有发出请求。",
+    "retryKeep": "这段话还在 · 重试",
+    "retry": "重试",
+    "interruptedSaved": "已停止收音，草稿留在本机。",
+    "mySupplement": "我的补充",
+    "expand": "展开",
+    "collapse": "收起",
+    "copySupplement": "复制补充"
   },
   "notices": {
     "errorOne": "{{n}} 个错误",

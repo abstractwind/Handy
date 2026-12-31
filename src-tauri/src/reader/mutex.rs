@@ -60,6 +60,7 @@ impl MicMutex {
         }
     }
 
+    #[cfg(test)]
     pub fn release_any(&mut self) {
         self.owner = None;
     }
@@ -80,6 +81,7 @@ pub fn release(owner: MicOwner) {
     with_global(|mutex| mutex.release(owner));
 }
 
+#[cfg(test)]
 pub fn release_any() {
     with_global(|mutex| mutex.release_any());
 }
@@ -143,6 +145,7 @@ mod tests {
         let mut mutex = MicMutex::new();
         mutex.try_acquire(MicRequest::Reader);
         mutex.release_any();
+        release_any();
         assert_eq!(mutex.owner(), None);
         assert_eq!(
             mutex.try_acquire(MicRequest::Dictation),

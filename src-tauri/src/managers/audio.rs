@@ -633,7 +633,10 @@ impl AudioRecordingManager {
 
         let on_levels: LevelCallback = {
             let app_handle = app.clone();
-            Arc::new(move |levels| utils::emit_levels(&app_handle, &levels))
+            Arc::new(move |levels| {
+                utils::emit_levels(&app_handle, &levels);
+                crate::reader::note_reader_levels(&app_handle, &levels);
+            })
         };
         let on_audio: AudioFrameCallback = Arc::new(move |frame| stream_router.feed(frame));
 

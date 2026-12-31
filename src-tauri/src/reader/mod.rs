@@ -1,19 +1,26 @@
 //! Handy Reader: first-reader loop around a safe selection, with M2
-//! write-back, clipboard, hold, and silent-follow-up hardening.
+//! write-back, clipboard, hold, and silent-follow-up hardening, plus M3
+//! long-form capture, draft-before-request, and interrupt routing.
 //!
 //! Fn / Ctrl+Fn stay on the existing dictation paths. Ctrl+Option reads the
 //! current selection, shows a non-focus card, and never writes unless the
 //! user explicitly adopts a candidate.
 
+mod capture;
 mod card;
 mod clip_mutex;
 mod clipboard_backup;
+mod draft;
 mod editability;
+mod escape;
 mod hold;
 mod identity;
+mod interrupt;
 mod live;
+mod merge;
 mod mutex;
 mod offset;
+mod pipeline;
 mod pointer;
 mod prompt;
 mod selection;
@@ -50,18 +57,25 @@ use crate::managers::audio::AudioRecordingManager;
 use crate::managers::transcription::TranscriptionManager;
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::settings::get_settings;
+use capture::CaptureSession;
 use card::{emit_state, hide_card, phase_name, show_card, ReaderCardState};
+use draft::{DraftStore, ReaderDraft};
+use escape::{
+    route_escape, should_save_idle_draft, EscapeAction, EscapeGate, MicHolder, ReaderEscPhase,
+};
 use hold::{effective_hold_ms, HoldDecision, HoldEvent, HoldGate, DEFAULT_HOLD_MS};
+use interrupt::{should_release_reader_mic, InterruptGuard, InterruptToken};
 use mutex::{release, try_acquire};
+use pipeline::{after_local_transcript, retry_uses_saved_text, PipelineDecision, RetryGate};
 use pointer::{PointerGuard, PointerKind};
 use prompt::{
-    candidate_for_follow_up, first_read_user_prompt, follow_up_user_prompt, parse_model_output,
-    user_asked_for_replacement, FIRST_READ_SYSTEM, FOLLOW_UP_SYSTEM,
+    candidate_for_follow_up, first_read_user_prompt, follow_up_user_prompt_with_context,
+    parse_model_output, user_asked_for_replacement, FIRST_READ_SYSTEM, FOLLOW_UP_SYSTEM,
 };
 use selection::read_and_classify;
 use session::{CardPhase, ReaderSession, RoundToken};
 use speech::FollowUpAudio;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::{AppHandle, Manager};
@@ -75,6 +89,12 @@ pub struct ReaderRuntime {
     last_spoken: Mutex<Option<String>>,
     hold: Mutex<HoldGate>,
     pointer: Mutex<PointerGuard>,
+    capture: Mutex<CaptureSession>,
+    interrupt: Mutex<InterruptGuard>,
+    escape: Mutex<EscapeGate>,
+    retry: Mutex<RetryGate>,
+    drafts: Mutex<Option<DraftStore>>,
+    model_in_flight: AtomicBool,
 }
 
 impl ReaderRuntime {
@@ -85,6 +105,12 @@ impl ReaderRuntime {
             last_spoken: Mutex::new(None),
             hold: Mutex::new(HoldGate::new(DEFAULT_HOLD_MS)),
             pointer: Mutex::new(PointerGuard::new()),
+            capture: Mutex::new(CaptureSession::new()),
+            interrupt: Mutex::new(InterruptGuard::new()),
+            escape: Mutex::new(EscapeGate::new()),
+            retry: Mutex::new(RetryGate::new()),
+            drafts: Mutex::new(None),
+            model_in_flight: AtomicBool::new(false),
         }
     }
 }
@@ -226,7 +252,10 @@ pub fn should_ignore_outside_click_for(app: &AppHandle) -> bool {
             phase,
             CardPhase::Reading
                 | CardPhase::WaitingModel
+                | CardPhase::OpeningMic
                 | CardPhase::RecordingFollowUp
+                | CardPhase::Transcribing
+                | CardPhase::Retryable
                 | CardPhase::ShowingReply
                 | CardPhase::WriteUnconfirmed
                 | CardPhase::Occupied
@@ -303,11 +332,14 @@ fn dispatch_reader_action(app: &AppHandle) {
 
     match phase {
         CardPhase::Hidden => begin_first_read(app),
-        CardPhase::ShowingReply | CardPhase::WriteUnconfirmed | CardPhase::Occupied => {
-            begin_follow_up_recording(app)
-        }
-        CardPhase::RecordingFollowUp => finish_follow_up_recording(app),
-        CardPhase::Reading | CardPhase::WaitingModel | CardPhase::Written => {}
+        CardPhase::ShowingReply
+        | CardPhase::WriteUnconfirmed
+        | CardPhase::Occupied
+        | CardPhase::Reading
+        | CardPhase::WaitingModel
+        | CardPhase::Retryable => begin_follow_up_recording(app),
+        CardPhase::OpeningMic | CardPhase::RecordingFollowUp => finish_follow_up_recording(app),
+        CardPhase::Transcribing | CardPhase::Written => {}
     }
 }
 
@@ -359,6 +391,10 @@ fn macos_hold_watch(app: AppHandle) {
 }
 
 pub fn dismiss(app: &AppHandle) {
+    dismiss_idle_card(app, true);
+}
+
+fn dismiss_idle_card(app: &AppHandle, save_if_needed: bool) {
     if let Some(runtime) = app.try_state::<ReaderRuntime>() {
         let phase = runtime
             .session
@@ -372,23 +408,154 @@ pub fn dismiss(app: &AppHandle) {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .should_dismiss(stage, PointerKind::Escape, now_ms(), false);
-    }
-    cancel_reader_recording(app);
-    if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+        if save_if_needed {
+            save_idle_draft_if_needed(app);
+        }
+        runtime
+            .interrupt
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .interrupt();
         runtime
             .session
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .dismiss();
         *runtime.target.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        runtime.model_in_flight.store(false, Ordering::SeqCst);
     }
+    cancel_reader_recording(app);
     clip_mutex::release_any();
     hide_card(app);
 }
 
 pub fn cancel_if_active(app: &AppHandle) {
-    if card_visible(app) || reader_holds_mic() {
-        dismiss(app);
+    // Dictation cancel must not destroy an idle Reader card.
+    if reader_holds_mic() || reader_is_capturing(app) {
+        interrupt_reader_turn(app);
+    }
+}
+
+pub fn on_escape(app: &AppHandle, is_pressed: bool) -> bool {
+    if !is_active() {
+        return false;
+    }
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return false;
+    };
+    if !is_pressed {
+        runtime
+            .escape
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .on_release();
+        return card_visible(app);
+    }
+    let first = runtime
+        .escape
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .on_press();
+    let visible = card_visible(app);
+    if !visible {
+        return false;
+    }
+    if !first {
+        return true;
+    }
+    let action = route_escape(visible, escape_phase(app), current_mic_holder(app), false);
+    runtime
+        .escape
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .mark_handled();
+    match action {
+        EscapeAction::PassThrough => false,
+        EscapeAction::IgnoreRepeat => true,
+        EscapeAction::InterruptReader => {
+            interrupt_reader_turn(app);
+            true
+        }
+        EscapeAction::CancelDictationKeepCard => {
+            crate::utils::cancel_current_operation(app);
+            true
+        }
+        EscapeAction::DismissIdleCard => {
+            dismiss_idle_card(app, true);
+            true
+        }
+    }
+}
+
+pub fn on_outside_or_app_switch(app: &AppHandle) {
+    if !card_visible(app) {
+        return;
+    }
+    if reader_is_capturing(app) || reader_holds_mic() {
+        interrupt_reader_turn(app);
+        return;
+    }
+    if current_mic_holder(app) == MicHolder::Dictation {
+        return;
+    }
+    dismiss_idle_card(app, true);
+}
+
+pub fn on_app_switch(app: &AppHandle) {
+    if !card_visible(app) {
+        return;
+    }
+    if reader_is_capturing(app) || reader_holds_mic() {
+        interrupt_reader_turn(app);
+    }
+}
+
+fn reader_is_capturing(app: &AppHandle) -> bool {
+    app.try_state::<ReaderRuntime>()
+        .map(|runtime| {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .reader_holds_capture()
+        })
+        .unwrap_or(false)
+}
+
+fn escape_phase(app: &AppHandle) -> ReaderEscPhase {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return ReaderEscPhase::Hidden;
+    };
+    let phase = runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .phase()
+        .clone();
+    match phase {
+        CardPhase::Hidden => ReaderEscPhase::Hidden,
+        CardPhase::OpeningMic => ReaderEscPhase::Opening,
+        CardPhase::RecordingFollowUp => ReaderEscPhase::Recording,
+        CardPhase::Transcribing => ReaderEscPhase::Transcribing,
+        _ => ReaderEscPhase::IdleVisible,
+    }
+}
+
+fn current_mic_holder(app: &AppHandle) -> MicHolder {
+    match mutex::current_owner() {
+        Some(MicOwner::Reader) => MicHolder::Reader,
+        Some(MicOwner::Dictation) => MicHolder::Dictation,
+        None => {
+            let recording = app
+                .try_state::<Arc<AudioRecordingManager>>()
+                .map(|manager| manager.is_recording())
+                .unwrap_or(false);
+            if recording {
+                MicHolder::Dictation
+            } else {
+                MicHolder::None
+            }
+        }
     }
 }
 
@@ -446,88 +613,308 @@ fn begin_follow_up_recording(app: &AppHandle) {
         release(MicOwner::Reader);
         return;
     };
-    {
+    let interrupt_token = {
         let mut session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
         if session.begin_follow_up().is_none() {
             release(MicOwner::Reader);
             return;
         }
-    }
+        runtime
+            .capture
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .begin_opening(now_ms());
+        runtime
+            .interrupt
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .begin_turn()
+    };
 
     let rm = app.state::<Arc<AudioRecordingManager>>();
-    if let Err(e) = rm.try_start_recording(READER_BINDING, VadPolicy::Offline) {
-        log::warn!("Reader follow-up could not start recording: {e}");
-        release(MicOwner::Reader);
-        publish_status(app, Some("record-failed"));
-        return;
-    }
+    let readiness = match rm.try_start_recording(READER_BINDING, VadPolicy::Offline) {
+        Ok(ready) => ready,
+        Err(e) => {
+            log::warn!("Reader follow-up could not start recording: {e}");
+            release(MicOwner::Reader);
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .restore_after_empty_speech();
+            publish_status(app, Some("record-failed"));
+            return;
+        }
+    };
     crate::shortcut::register_cancel_shortcut(app);
-    publish(app);
+    publish_status(app, Some("opening-mic"));
+    start_capture_ticker(app, interrupt_token);
+
+    let app_ready = app.clone();
+    std::thread::spawn(move || {
+        let generation = readiness.generation();
+        if !readiness.wait() {
+            return;
+        }
+        let Some(runtime) = app_ready.try_state::<ReaderRuntime>() else {
+            return;
+        };
+        let current = runtime
+            .interrupt
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_current(interrupt_token);
+        let rm = app_ready.state::<Arc<AudioRecordingManager>>();
+        if !current || !rm.is_recording_readiness_current(generation) {
+            return;
+        }
+        runtime
+            .capture
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .on_first_frame(now_ms());
+        runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .mark_listening();
+        publish_status(&app_ready, Some("listening"));
+    });
+}
+
+fn start_capture_ticker(app: &AppHandle, token: InterruptToken) {
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+            break;
+        };
+        if !runtime
+            .interrupt
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_current(token)
+        {
+            break;
+        }
+        let capturing = runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .reader_holds_capture();
+        if !capturing {
+            break;
+        }
+        let _ = capture::reader_duration_cap_ms();
+        runtime
+            .capture
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .tick(now_ms());
+        publish(&app);
+    });
 }
 
 fn finish_follow_up_recording(app: &AppHandle) {
+    let interrupt_token = current_interrupt_token(app);
     let rm = app.state::<Arc<AudioRecordingManager>>();
     let generation = rm.cancel_generation();
     let samples = rm.stop_recording(READER_BINDING, generation);
     let digital_silence = rm.last_input_silent();
-    crate::shortcut::unregister_cancel_shortcut(app);
-    release(MicOwner::Reader);
+    if card_visible(app) {
+        crate::shortcut::register_cancel_shortcut(app);
+    } else {
+        crate::shortcut::unregister_cancel_shortcut(app);
+    }
+    release_reader_mic_if_owned();
 
     let Some(runtime) = app.try_state::<ReaderRuntime>() else {
         return;
     };
-    let (token, selection) = {
+    runtime
+        .capture
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .stop(now_ms());
+    runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .mark_transcribing();
+    publish_status(app, Some("transcribing"));
+
+    let (token, selection, discussion) = {
         let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
         (
             session.current_token(),
             session.selection().map(str::to_string),
+            session
+                .pinned_question()
+                .or(session.reply())
+                .unwrap_or("")
+                .to_string(),
         )
     };
     let Some(selection) = selection else {
         return;
     };
 
+    if let Some(samples) = samples.as_ref() {
+        if let Some(store) = draft_store(app) {
+            let _ = store.write_temp_audio(samples);
+        }
+    }
+
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let spoken = match samples {
+        if !interrupt_still_current(&app, interrupt_token) {
+            preserve_interrupted_audio(&app, samples, digital_silence).await;
+            return;
+        }
+        let spoken = match samples.clone() {
             Some(samples) if !samples.is_empty() => {
                 let tm = app.state::<Arc<TranscriptionManager>>();
                 tm.transcribe(samples).unwrap_or_default()
             }
             _ => String::new(),
         };
-        let audio = FollowUpAudio {
-            transcript: spoken.clone(),
+        if !interrupt_still_current(&app, interrupt_token) {
+            preserve_transcript_without_request(&app, &selection, &discussion, &spoken);
+            return;
+        }
+        complete_follow_up_after_transcript(
+            &app,
+            token,
+            interrupt_token,
+            &selection,
+            &discussion,
+            spoken,
             digital_silence,
-            no_speech: speech::looks_like_no_speech(&spoken),
-        };
-        if !speech::should_call_follow_up_model(&audio) {
+            false,
+        )
+        .await;
+    });
+}
+
+async fn complete_follow_up_after_transcript(
+    app: &AppHandle,
+    token: RoundToken,
+    interrupt_token: InterruptToken,
+    selection: &str,
+    discussion: &str,
+    spoken: String,
+    digital_silence: bool,
+    interrupted: bool,
+) {
+    let audio = FollowUpAudio {
+        transcript: spoken.clone(),
+        digital_silence,
+        no_speech: speech::looks_like_no_speech(&spoken),
+    };
+    if !speech::should_call_follow_up_model(&audio) {
+        if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .restore_after_empty_speech();
+            if let Some(store) = draft_store(app) {
+                store.clear_temp_audio();
+            }
+        }
+        publish_status(app, Some("empty-speech"));
+        return;
+    }
+
+    if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+        runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .append_supplement(&spoken);
+        *runtime
+            .last_spoken
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .merged_supplement();
+    }
+
+    let merged = app
+        .try_state::<ReaderRuntime>()
+        .and_then(|runtime| {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .merged_supplement()
+        })
+        .unwrap_or(spoken.clone());
+    let supplements = app
+        .try_state::<ReaderRuntime>()
+        .map(|runtime| {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .supplements()
+                .to_vec()
+        })
+        .unwrap_or_default();
+
+    let draft = ReaderDraft {
+        selection: selection.to_string(),
+        discussion: discussion.to_string(),
+        transcript: merged.clone(),
+        supplements,
+    };
+    let Some(store) = draft_store(app) else {
+        publish_status(app, Some("save-failed"));
+        return;
+    };
+    match after_local_transcript(&store, &audio, draft) {
+        PipelineDecision::SkipModelEmptySpeech => {
+            publish_status(app, Some("empty-speech"));
+        }
+        PipelineDecision::PersistFailed => {
             if let Some(runtime) = app.try_state::<ReaderRuntime>() {
                 runtime
                     .session
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
-                    .restore_after_empty_speech();
+                    .mark_retryable();
             }
-            publish_status(&app, Some("empty-speech"));
-            return;
+            publish_status(app, Some("save-failed"));
         }
-        if let Some(runtime) = app.try_state::<ReaderRuntime>() {
-            *runtime
-                .last_spoken
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = Some(spoken.clone());
+        PipelineDecision::Request(saved) => {
+            if interrupted || !interrupt_still_current(app, interrupt_token) {
+                if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+                    runtime
+                        .session
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .interrupt_keep_card();
+                }
+                publish_status(app, Some("interrupted-saved"));
+                return;
+            }
+            let allow_candidate = user_asked_for_replacement(&saved.transcript);
+            ask_model(
+                app,
+                token,
+                follow_up_user_prompt_with_context(
+                    &saved.selection,
+                    &saved.discussion,
+                    &saved.transcript,
+                ),
+                FOLLOW_UP_SYSTEM,
+                allow_candidate,
+            )
+            .await;
         }
-        let allow_candidate = user_asked_for_replacement(&spoken);
-        ask_model(
-            &app,
-            token,
-            follow_up_user_prompt(&selection, &spoken),
-            FOLLOW_UP_SYSTEM,
-            allow_candidate,
-        )
-        .await;
-    });
+    }
 }
 
 async fn ask_model(
@@ -538,6 +925,15 @@ async fn ask_model(
     allow_candidate: bool,
 ) {
     if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+        if !runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .token_is_current(token)
+        {
+            return;
+        }
+        runtime.model_in_flight.store(true, Ordering::SeqCst);
         runtime
             .session
             .lock()
@@ -548,6 +944,9 @@ async fn ask_model(
 
     let settings = get_settings(app);
     let Some(provider) = settings.active_post_process_provider().cloned() else {
+        if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+            runtime.model_in_flight.store(false, Ordering::SeqCst);
+        }
         publish_status(app, Some("no-model"));
         return;
     };
@@ -557,6 +956,9 @@ async fn ask_model(
         .cloned()
         .unwrap_or_default();
     if model.trim().is_empty() {
+        if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+            runtime.model_in_flight.store(false, Ordering::SeqCst);
+        }
         publish_status(app, Some("no-model"));
         return;
     }
@@ -580,6 +982,15 @@ async fn ask_model(
     let Some(runtime) = app.try_state::<ReaderRuntime>() else {
         return;
     };
+    runtime.model_in_flight.store(false, Ordering::SeqCst);
+    if !runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .token_is_current(token)
+    {
+        return;
+    }
     match result {
         Ok(Some(raw)) => {
             let parsed = parse_model_output(&raw, allow_candidate);
@@ -610,12 +1021,19 @@ async fn ask_model(
             }
         }
         _ => {
-            if runtime
+            let has_draft = runtime
                 .session
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .token_is_current(token)
-            {
+                .has_voice_supplement();
+            if has_draft {
+                runtime
+                    .session
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .mark_retryable();
+                publish_status(app, Some("retry"));
+            } else {
                 publish_status(app, Some("model-failed"));
             }
         }
@@ -623,12 +1041,245 @@ async fn ask_model(
 }
 
 fn cancel_reader_recording(app: &AppHandle) {
-    if reader_holds_mic() {
+    let later_owner = mutex::current_owner() == Some(MicOwner::Dictation);
+    if should_release_reader_mic(reader_holds_mic(), later_owner) {
         let rm = app.state::<Arc<AudioRecordingManager>>();
         rm.cancel_recording();
-        crate::shortcut::unregister_cancel_shortcut(app);
-        mutex::release_any();
+        if !card_visible(app) {
+            crate::shortcut::unregister_cancel_shortcut(app);
+        }
+        release(MicOwner::Reader);
     }
+}
+
+fn release_reader_mic_if_owned() {
+    let later_owner = mutex::current_owner() == Some(MicOwner::Dictation);
+    if should_release_reader_mic(reader_holds_mic(), later_owner) {
+        release(MicOwner::Reader);
+    }
+}
+
+fn current_interrupt_token(app: &AppHandle) -> InterruptToken {
+    app.try_state::<ReaderRuntime>()
+        .map(|runtime| {
+            runtime
+                .interrupt
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .current_token()
+        })
+        .unwrap_or(InterruptToken { generation: 0 })
+}
+
+fn interrupt_still_current(app: &AppHandle, token: InterruptToken) -> bool {
+    app.try_state::<ReaderRuntime>()
+        .map(|runtime| {
+            runtime
+                .interrupt
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_current(token)
+        })
+        .unwrap_or(false)
+}
+
+fn draft_store(app: &AppHandle) -> Option<DraftStore> {
+    let runtime = app.try_state::<ReaderRuntime>()?;
+    {
+        let guard = runtime.drafts.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(store) = guard.as_ref() {
+            return Some(store.clone());
+        }
+    }
+    let dir = crate::portable::app_data_dir(app)
+        .ok()?
+        .join("reader-drafts");
+    let store = DraftStore::new(dir);
+    *runtime.drafts.lock().unwrap_or_else(|e| e.into_inner()) = Some(store.clone());
+    Some(store)
+}
+
+fn interrupt_reader_turn(app: &AppHandle) {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return;
+    };
+    runtime
+        .interrupt
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .interrupt();
+    runtime.model_in_flight.store(false, Ordering::SeqCst);
+
+    let samples = if reader_holds_mic() {
+        let rm = app.state::<Arc<AudioRecordingManager>>();
+        let generation = rm.cancel_generation();
+        let samples = rm.stop_recording(READER_BINDING, generation);
+        release_reader_mic_if_owned();
+        samples
+    } else {
+        None
+    };
+    runtime
+        .capture
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .stop(now_ms());
+
+    if card_visible(app) {
+        crate::shortcut::register_cancel_shortcut(app);
+    }
+
+    let digital_silence = app
+        .try_state::<Arc<AudioRecordingManager>>()
+        .map(|manager| manager.last_input_silent())
+        .unwrap_or(false);
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn(async move {
+        preserve_interrupted_audio(&app_clone, samples, digital_silence).await;
+    });
+}
+
+async fn preserve_interrupted_audio(
+    app: &AppHandle,
+    samples: Option<Vec<f32>>,
+    digital_silence: bool,
+) {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return;
+    };
+    let (selection, discussion) = {
+        let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+        (
+            session.selection().unwrap_or("").to_string(),
+            session
+                .pinned_question()
+                .or(session.reply())
+                .unwrap_or("")
+                .to_string(),
+        )
+    };
+    if selection.is_empty() {
+        runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .interrupt_keep_card();
+        publish_status(app, Some("interrupted-saved"));
+        return;
+    }
+    if let Some(samples) = samples.as_ref() {
+        if let Some(store) = draft_store(app) {
+            let _ = store.write_temp_audio(samples);
+        }
+    }
+    let spoken = match samples {
+        Some(samples) if !samples.is_empty() && !digital_silence => {
+            let tm = app.state::<Arc<TranscriptionManager>>();
+            tm.transcribe(samples).unwrap_or_default()
+        }
+        _ => runtime
+            .last_spoken
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .unwrap_or_default(),
+    };
+    preserve_transcript_without_request(app, &selection, &discussion, &spoken);
+}
+
+fn preserve_transcript_without_request(
+    app: &AppHandle,
+    selection: &str,
+    discussion: &str,
+    spoken: &str,
+) {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return;
+    };
+    if !spoken.trim().is_empty() && !speech::looks_like_no_speech(spoken) {
+        runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .append_supplement(spoken);
+    }
+    let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+    let draft = ReaderDraft {
+        selection: selection.to_string(),
+        discussion: discussion.to_string(),
+        transcript: session.merged_supplement().unwrap_or_default(),
+        supplements: session.supplements().to_vec(),
+    };
+    drop(session);
+    if !draft.transcript.trim().is_empty() {
+        if let Some(store) = draft_store(app) {
+            let _ = store.persist_and_read_back(&draft);
+        }
+    }
+    runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .interrupt_keep_card();
+    publish_status(app, Some("interrupted-saved"));
+}
+
+fn save_idle_draft_if_needed(app: &AppHandle) {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return;
+    };
+    let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+    let save = should_save_idle_draft(
+        session.has_voice_supplement(),
+        session.candidate().is_some(),
+    );
+    if !save {
+        return;
+    }
+    let draft = ReaderDraft {
+        selection: session.selection().unwrap_or("").to_string(),
+        discussion: session
+            .pinned_question()
+            .or(session.reply())
+            .unwrap_or("")
+            .to_string(),
+        transcript: session.merged_supplement().unwrap_or_default(),
+        supplements: session.supplements().to_vec(),
+    };
+    drop(session);
+    if let Some(store) = draft_store(app) {
+        let _ = store.persist_and_read_back(&draft);
+    }
+}
+
+pub fn note_reader_levels(app: &AppHandle, levels: &[f32]) {
+    if !reader_holds_mic() {
+        return;
+    }
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return;
+    };
+    runtime
+        .capture
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .on_levels(now_ms(), levels);
+    let listening = matches!(
+        runtime
+            .capture
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .phase(),
+        capture::CapturePhase::Listening
+    );
+    if listening {
+        runtime
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .mark_listening();
+    }
+    publish(app);
 }
 
 fn publish(app: &AppHandle) {
@@ -640,6 +1291,9 @@ fn publish_status(app: &AppHandle, status: Option<&str>) {
         return;
     };
     let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+    let capture = runtime.capture.lock().unwrap_or_else(|e| e.into_inner());
+    let snap = capture.snapshot();
+    let capturing = session.reader_holds_capture();
     emit_state(
         app,
         ReaderCardState {
@@ -651,6 +1305,17 @@ fn publish_status(app: &AppHandle, status: Option<&str>) {
             writable: session.writable(),
             round: session.current_token().round,
             request: session.current_token().request,
+            pinned_question: session.pinned_question().map(str::to_string),
+            question_is_excerpt: session.question_is_excerpt(),
+            supplement: session.merged_supplement(),
+            elapsed_ms: if capturing { snap.elapsed_ms } else { 0 },
+            elapsed_label: if capturing {
+                Some(snap.elapsed_label)
+            } else {
+                None
+            },
+            level: if capturing { snap.level } else { 0.0 },
+            check_microphone: capturing && snap.check_microphone,
         },
     );
 }
@@ -659,6 +1324,74 @@ fn publish_status(app: &AppHandle, status: Option<&str>) {
 #[specta::specta]
 pub fn reader_dismiss(app: AppHandle) {
     dismiss(&app);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn reader_copy_supplement(app: AppHandle) -> Result<(), String> {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return Err("reader inactive".into());
+    };
+    let supplement = runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .merged_supplement()
+        .ok_or_else(|| "no supplement".to_string())?;
+    live::copy_candidate_only(&app, &supplement)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn reader_retry_follow_up(app: AppHandle) -> Result<(), String> {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return Err("reader inactive".into());
+    };
+    {
+        let mut retry = runtime.retry.lock().unwrap_or_else(|e| e.into_inner());
+        if !retry.try_begin() {
+            return Ok(());
+        }
+    }
+    let store = draft_store(&app).ok_or_else(|| "draft missing".to_string())?;
+    let saved = store.read().ok_or_else(|| "draft missing".to_string())?;
+    if !retry_uses_saved_text(&saved, None) {
+        runtime
+            .retry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .finish();
+        return Err("draft empty".into());
+    }
+    let token = runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .current_token();
+    let allow_candidate = user_asked_for_replacement(&saved.transcript);
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn(async move {
+        ask_model(
+            &app_clone,
+            token,
+            follow_up_user_prompt_with_context(
+                &saved.selection,
+                &saved.discussion,
+                &saved.transcript,
+            ),
+            FOLLOW_UP_SYSTEM,
+            allow_candidate,
+        )
+        .await;
+        if let Some(runtime) = app_clone.try_state::<ReaderRuntime>() {
+            runtime
+                .retry
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .finish();
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]

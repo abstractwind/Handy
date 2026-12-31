@@ -3,7 +3,10 @@ export type ReaderPhase =
   | "reading"
   | "waiting"
   | "reply"
+  | "opening"
   | "recording"
+  | "transcribing"
+  | "retry"
   | "occupied"
   | "unconfirmed"
   | "written";
@@ -17,6 +20,13 @@ export interface ReaderCardState {
   writable?: boolean;
   round: number;
   request: number;
+  pinned_question?: string | null;
+  question_is_excerpt?: boolean;
+  supplement?: string | null;
+  elapsed_ms?: number;
+  elapsed_label?: string | null;
+  level?: number;
+  check_microphone?: boolean;
 }
 
 export const shouldShowCandidateActions = (
@@ -43,3 +53,37 @@ export const isStaleCardEvent = (
 };
 
 export const adoptClickAllowed = (adopting: boolean): boolean => !adopting;
+
+export const isCapturePhase = (phase: string): boolean =>
+  phase === "opening" || phase === "recording" || phase === "transcribing";
+
+export const firstSentence = (text: string): string => {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const match = trimmed.match(/^.*?[.。!！?？\n]/);
+  return match ? match[0].trim() : trimmed;
+};
+
+export const supplementIsLong = (text: string | null | undefined): boolean => {
+  if (!text) return false;
+  const trimmed = text.trim();
+  return firstSentence(trimmed) !== trimmed;
+};
+
+export const visibleSupplement = (
+  text: string | null | undefined,
+  expanded: boolean,
+): string => {
+  if (!text) return "";
+  if (expanded || !supplementIsLong(text)) return text;
+  return firstSentence(text);
+};
+
+export const formatElapsed = (elapsedMs: number): string => {
+  const totalSecs = Math.floor(Math.max(0, elapsedMs) / 1000);
+  const minutes = Math.floor(totalSecs / 60);
+  const seconds = totalSecs % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+};
+
+export const retryAllowed = (retrying: boolean): boolean => !retrying;

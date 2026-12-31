@@ -65,13 +65,12 @@ pub fn handle_shortcut_event(
 
     // Cancel binding: fires when recording, or when the reader card is open.
     if binding_id == "cancel" {
+        if crate::reader::on_escape(app, is_pressed) {
+            return;
+        }
         let audio_manager = app.state::<Arc<AudioRecordingManager>>();
-        if is_pressed && (audio_manager.is_recording() || crate::reader::card_visible(app)) {
-            if crate::reader::card_visible(app) && !audio_manager.is_recording() {
-                crate::reader::dismiss(app);
-            } else {
-                action.start(app, binding_id, hotkey_string);
-            }
+        if is_pressed && audio_manager.is_recording() {
+            action.start(app, binding_id, hotkey_string);
         }
         return;
     }

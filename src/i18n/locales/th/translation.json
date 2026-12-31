@@ -1017,6 +1017,21 @@
     "copyOnly": "This field is read-only. Copy the draft instead of adopting it.",
     "clipboardBusy": "The clipboard is busy. This action did not start.",
     "clipboardUnsafe": "The clipboard cannot be backed up safely, so nothing was overwritten.",
-    "maybeWritten": "The page may have changed. Check it first. The candidate is still here."
+    "maybeWritten": "The page may have changed. Check it first. The candidate is still here.",
+    "openingMic": "Opening the microphone…",
+    "listening": "Listening…",
+    "transcribing": "Transcribing…",
+    "speakDirectly": "You can speak now. The first reply has not arrived yet.",
+    "tapToStop": "Tap Ctrl+Option again to stop.",
+    "checkMic": "No input yet. Check the microphone. Recording is still on.",
+    "recordFailed": "The microphone did not start. You can try again.",
+    "saveFailed": "This turn could not be saved, so nothing was sent.",
+    "retryKeep": "This speech is still here · Retry",
+    "retry": "Retry",
+    "interruptedSaved": "Recording stopped. The draft is saved on this Mac.",
+    "mySupplement": "My supplement",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "copySupplement": "Copy supplement"
   }
 }

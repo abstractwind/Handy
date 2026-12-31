@@ -89,7 +89,7 @@ pub fn stage_from_phase(phase: &str) -> CardStage {
     match phase {
         "reading" => CardStage::Reading,
         "waiting" => CardStage::Waiting,
-        "recording" => CardStage::Recording,
+        "opening" | "recording" | "transcribing" => CardStage::Recording,
         "reply" | "unconfirmed" | "occupied" => CardStage::ShowingReply,
         _ => CardStage::Other,
     }

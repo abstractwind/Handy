@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 pub const FIRST_READ_SYSTEM: &str = "You are a careful first reader. Restate the core meaning of the selected passage in one or two short sentences, or point out one key question the passage leaves open. Do not finish the author's conclusion, do not rewrite the passage, and do not add facts that are not in the selection. Reply in the same language as the selection.";
 
-pub const FOLLOW_UP_SYSTEM: &str = "You are a careful first reader continuing from a selected passage. Answer the user's spoken follow-up using only that passage and the follow-up. Do not finish the author's conclusion unless the user explicitly asked you to turn the passage into replacement text. If they did not ask for replacement text, do not provide a candidate draft. Reply in the same language as the selection.";
+pub const FOLLOW_UP_SYSTEM: &str = "You are a careful first reader continuing from a selected passage. First restate your understanding of the user's spoken supplement. Distinguish facts in the passage from speculation. Do not invent causal links the author did not write. Choose only the single most useful response: a restatement for confirmation, or one distinguishing question, or one smoothing sentence, or a full candidate draft only when the user explicitly asked to replace the text. Do not adopt the candidate or correct the original text yourself. If they did not ask for replacement text, do not provide a candidate draft. Reply in the same language as the selection.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReaderModelOutput {
@@ -24,8 +24,23 @@ pub fn first_read_user_prompt(selection: &str) -> String {
     format!("Selected passage:\n{selection}")
 }
 
+#[cfg(test)]
 pub fn follow_up_user_prompt(selection: &str, spoken: &str) -> String {
-    format!("Selected passage:\n{selection}\n\nSpoken follow-up:\n{spoken}")
+    follow_up_user_prompt_with_context(selection, "", spoken)
+}
+
+pub fn follow_up_user_prompt_with_context(
+    selection: &str,
+    discussion: &str,
+    spoken: &str,
+) -> String {
+    if discussion.trim().is_empty() {
+        format!("Selected passage:\n{selection}\n\nSpoken follow-up:\n{spoken}")
+    } else {
+        format!(
+            "Selected passage:\n{selection}\n\nDiscussion so far:\n{discussion}\n\nSpoken follow-up:\n{spoken}"
+        )
+    }
 }
 
 /// True only when the user clearly asked to produce replacement text.
@@ -122,5 +137,19 @@ mod tests {
 
         let allowed = parse_model_output(raw, true);
         assert_eq!(allowed.candidate.as_deref(), Some("改写后的句子"));
+    }
+
+    #[test]
+    fn follow_up_prompt_requires_understanding_and_one_useful_reply() {
+        assert!(FOLLOW_UP_SYSTEM.contains("restate your understanding"));
+        assert!(FOLLOW_UP_SYSTEM.contains("Distinguish facts"));
+        assert!(FOLLOW_UP_SYSTEM.contains("Do not invent causal links"));
+        assert!(FOLLOW_UP_SYSTEM.contains("single most useful response"));
+        assert!(FOLLOW_UP_SYSTEM.contains("Do not adopt"));
+        let prompt = follow_up_user_prompt("选文", "再问一句");
+        assert!(prompt.contains("Spoken follow-up"));
+        let prompt = follow_up_user_prompt_with_context("选文", "先确认理解", "再问一句");
+        assert!(prompt.contains("Discussion so far"));
+        assert!(prompt.contains("再问一句"));
     }
 }
