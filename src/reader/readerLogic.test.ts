@@ -5,7 +5,9 @@ import {
   formatElapsed,
   isCapturePhase,
   isStaleCardEvent,
+  copySupplementPayload,
   retryAllowed,
+  retryHint,
   shouldShowAdopt,
   shouldShowCandidateActions,
   shouldShowCopy,
@@ -84,7 +86,15 @@ assert.equal(firstSentence(longSupplement), "第一句已经说完。");
 assert.equal(supplementIsLong(longSupplement), true);
 assert.equal(visibleSupplement(longSupplement, false), "第一句已经说完。");
 assert.equal(visibleSupplement(longSupplement, true), longSupplement);
+assert.equal(copySupplementPayload(longSupplement), longSupplement);
+assert.notEqual(
+  copySupplementPayload(longSupplement),
+  firstSentence(longSupplement),
+);
 assert.equal(retryAllowed(true), false);
 assert.equal(retryAllowed(false), true);
+assert.equal(retryHint("offline"), "这段话还在 · 重试");
+assert.equal(retryHint("timeout"), "这段话还在 · 重试");
+assert.equal(retryHint("model"), "这段话还在 · 重试");
 
 console.log("readerLogic: all assertions passed");

@@ -99,6 +99,56 @@ pub fn should_save_idle_draft(has_voice_supplement: bool, has_unwritten_candidat
     has_voice_supplement || has_unwritten_candidate
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureInterruptEvent {
+    OutsideClick,
+    AppSwitch,
+    Escape,
+}
+
+/// Route one interrupt event on its own path. Outside click, app switch, and
+/// Escape stay distinguishable so a shared helper cannot hide a missed case.
+pub fn route_capture_interrupt(
+    event: CaptureInterruptEvent,
+    card_visible: bool,
+    phase: ReaderEscPhase,
+    mic: MicHolder,
+) -> EscapeAction {
+    match event {
+        CaptureInterruptEvent::Escape => route_escape(card_visible, phase, mic, false),
+        CaptureInterruptEvent::OutsideClick => {
+            if !card_visible || matches!(phase, ReaderEscPhase::Hidden) {
+                return EscapeAction::PassThrough;
+            }
+            if matches!(
+                phase,
+                ReaderEscPhase::Opening | ReaderEscPhase::Recording | ReaderEscPhase::Transcribing
+            ) || mic == MicHolder::Reader
+            {
+                EscapeAction::InterruptReader
+            } else if mic == MicHolder::Dictation {
+                EscapeAction::PassThrough
+            } else {
+                EscapeAction::DismissIdleCard
+            }
+        }
+        CaptureInterruptEvent::AppSwitch => {
+            if !card_visible || matches!(phase, ReaderEscPhase::Hidden) {
+                return EscapeAction::PassThrough;
+            }
+            if matches!(
+                phase,
+                ReaderEscPhase::Opening | ReaderEscPhase::Recording | ReaderEscPhase::Transcribing
+            ) || mic == MicHolder::Reader
+            {
+                EscapeAction::InterruptReader
+            } else {
+                EscapeAction::PassThrough
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

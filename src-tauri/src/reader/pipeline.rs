@@ -87,6 +87,7 @@ mod tests {
             discussion: "首答问题".into(),
             transcript: "请区分事实和推测。".into(),
             supplements: vec!["请区分事实和推测。".into()],
+            candidate: None,
         }
     }
 

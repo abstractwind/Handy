@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   adoptClickAllowed,
+  copySupplementPayload,
   isCapturePhase,
   isStaleCardEvent,
   retryAllowed,
@@ -181,7 +182,12 @@ const ReaderCard: React.FC = () => {
               ) : null}
               <button
                 type="button"
-                onClick={() => void invoke("reader_copy_supplement")}
+                onClick={() => {
+                  const payload = copySupplementPayload(state.supplement);
+                  if (payload === state.supplement) {
+                    void invoke("reader_copy_supplement");
+                  }
+                }}
               >
                 {t("reader.copySupplement")}
               </button>

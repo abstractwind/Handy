@@ -87,3 +87,12 @@ export const formatElapsed = (elapsedMs: number): string => {
 };
 
 export const retryAllowed = (retrying: boolean): boolean => !retrying;
+
+export const retryHint = (kind: "offline" | "timeout" | "model"): string => {
+  void kind;
+  return "这段话还在 · 重试";
+};
+
+export const copySupplementPayload = (
+  fullTranscript: string | null | undefined,
+): string => fullTranscript ?? "";

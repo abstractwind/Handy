@@ -13,6 +13,8 @@ mod clipboard_backup;
 mod draft;
 mod editability;
 mod escape;
+#[cfg(test)]
+mod followup;
 mod hold;
 mod identity;
 mod interrupt;
@@ -87,6 +89,8 @@ pub struct ReaderRuntime {
     session: Mutex<ReaderSession>,
     target: Mutex<Option<TargetSnapshot>>,
     last_spoken: Mutex<Option<String>>,
+    pending_samples: Mutex<Option<Vec<f32>>>,
+    pending_spoken: Mutex<Option<String>>,
     hold: Mutex<HoldGate>,
     pointer: Mutex<PointerGuard>,
     capture: Mutex<CaptureSession>,
@@ -103,6 +107,8 @@ impl ReaderRuntime {
             session: Mutex::new(ReaderSession::new()),
             target: Mutex::new(None),
             last_spoken: Mutex::new(None),
+            pending_samples: Mutex::new(None),
+            pending_spoken: Mutex::new(None),
             hold: Mutex::new(HoldGate::new(DEFAULT_HOLD_MS)),
             pointer: Mutex::new(PointerGuard::new()),
             capture: Mutex::new(CaptureSession::new()),
@@ -463,7 +469,12 @@ pub fn on_escape(app: &AppHandle, is_pressed: bool) -> bool {
     if !first {
         return true;
     }
-    let action = route_escape(visible, escape_phase(app), current_mic_holder(app), false);
+    let action = escape::route_capture_interrupt(
+        escape::CaptureInterruptEvent::Escape,
+        visible,
+        escape_phase(app),
+        current_mic_holder(app),
+    );
     runtime
         .escape
         .lock()
@@ -488,25 +499,26 @@ pub fn on_escape(app: &AppHandle, is_pressed: bool) -> bool {
 }
 
 pub fn on_outside_or_app_switch(app: &AppHandle) {
-    if !card_visible(app) {
-        return;
-    }
-    if reader_is_capturing(app) || reader_holds_mic() {
-        interrupt_reader_turn(app);
-        return;
-    }
-    if current_mic_holder(app) == MicHolder::Dictation {
-        return;
-    }
-    dismiss_idle_card(app, true);
+    apply_capture_interrupt(app, escape::CaptureInterruptEvent::OutsideClick);
 }
 
 pub fn on_app_switch(app: &AppHandle) {
-    if !card_visible(app) {
-        return;
-    }
-    if reader_is_capturing(app) || reader_holds_mic() {
-        interrupt_reader_turn(app);
+    apply_capture_interrupt(app, escape::CaptureInterruptEvent::AppSwitch);
+}
+
+fn apply_capture_interrupt(app: &AppHandle, event: escape::CaptureInterruptEvent) {
+    let action = escape::route_capture_interrupt(
+        event,
+        card_visible(app),
+        escape_phase(app),
+        current_mic_holder(app),
+    );
+    match action {
+        EscapeAction::InterruptReader => interrupt_reader_turn(app),
+        EscapeAction::DismissIdleCard => dismiss_idle_card(app, true),
+        EscapeAction::PassThrough
+        | EscapeAction::IgnoreRepeat
+        | EscapeAction::CancelDictationKeepCard => {}
     }
 }
 
@@ -760,6 +772,10 @@ fn finish_follow_up_recording(app: &AppHandle) {
     };
 
     if let Some(samples) = samples.as_ref() {
+        *runtime
+            .pending_samples
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(samples.clone());
         if let Some(store) = draft_store(app) {
             let _ = store.write_temp_audio(samples);
         }
@@ -778,6 +794,12 @@ fn finish_follow_up_recording(app: &AppHandle) {
             }
             _ => String::new(),
         };
+        if let Some(runtime) = app.try_state::<ReaderRuntime>() {
+            *runtime
+                .pending_spoken
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(spoken.clone());
+        }
         if !interrupt_still_current(&app, interrupt_token) {
             preserve_transcript_without_request(&app, &selection, &discussion, &spoken);
             return;
@@ -881,6 +903,7 @@ async fn complete_follow_up_after_transcript(app: &AppHandle, turn: FollowUpTurn
         discussion: discussion.to_string(),
         transcript: merged.clone(),
         supplements,
+        candidate: None,
     };
     let Some(store) = draft_store(app) else {
         publish_status(app, Some("save-failed"));
@@ -1129,7 +1152,11 @@ fn interrupt_reader_turn(app: &AppHandle) {
         release_reader_mic_if_owned();
         samples
     } else {
-        None
+        runtime
+            .pending_samples
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     };
     runtime
         .capture
@@ -1190,10 +1217,17 @@ async fn preserve_interrupted_audio(
             tm.transcribe(samples).unwrap_or_default()
         }
         _ => runtime
-            .last_spoken
+            .pending_spoken
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+            .or_else(|| {
+                runtime
+                    .last_spoken
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+            })
             .unwrap_or_default(),
     };
     preserve_transcript_without_request(app, &selection, &discussion, &spoken);
@@ -1221,9 +1255,10 @@ fn preserve_transcript_without_request(
         discussion: discussion.to_string(),
         transcript: session.merged_supplement().unwrap_or_default(),
         supplements: session.supplements().to_vec(),
+        candidate: session.candidate().map(str::to_string),
     };
     drop(session);
-    if !draft.transcript.trim().is_empty() {
+    if !draft.transcript.trim().is_empty() || draft.candidate.is_some() {
         if let Some(store) = draft_store(app) {
             let _ = store.persist_and_read_back(&draft);
         }
@@ -1251,12 +1286,13 @@ fn save_idle_draft_if_needed(app: &AppHandle) {
     let draft = ReaderDraft {
         selection: session.selection().unwrap_or("").to_string(),
         discussion: session
-            .pinned_question()
-            .or(session.reply())
+            .reply()
+            .or(session.pinned_question())
             .unwrap_or("")
             .to_string(),
         transcript: session.merged_supplement().unwrap_or_default(),
         supplements: session.supplements().to_vec(),
+        candidate: session.candidate().map(str::to_string),
     };
     drop(session);
     if let Some(store) = draft_store(app) {

@@ -13,6 +13,8 @@ pub struct ReaderDraft {
     pub discussion: String,
     pub transcript: String,
     pub supplements: Vec<String>,
+    #[serde(default)]
+    pub candidate: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +117,7 @@ mod tests {
             discussion: "这段在问什么？".into(),
             transcript: "请区分事实和推测。".into(),
             supplements: vec!["请区分事实和推测。".into()],
+            candidate: None,
         }
     }
 
