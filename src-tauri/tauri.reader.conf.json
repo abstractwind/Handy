@@ -7,10 +7,9 @@
     "windows": []
   },
   "bundle": {
+    "createUpdaterArtifacts": false,
     "macOS": {
-      "infoPlist": {
-        "NSMicrophoneUsageDescription": "Handy Reader needs the microphone to transcribe a spoken follow-up on this computer."
-      }
+      "infoPlist": "Info.reader.plist"
     }
   },
   "plugins": {

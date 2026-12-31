@@ -1006,7 +1006,14 @@
     "recoverRetryRequest": "Retry the request",
     "restoreCopyOnly": "This restored draft can only be copied. The original selection is no longer a write target.",
     "retryTranscribe": "Retry transcription",
-    "retryTranscribeHint": "The recording is still on this Mac. Retry transcription when you are ready."
+    "retryTranscribeHint": "The recording is still on this Mac. Retry transcription when you are ready.",
+    "privacyNotice": "The current selection and any follow-up transcript you choose to send will go to the configured model service. Recordings stay on this Mac. Ordinary dictation is unchanged.",
+    "privacyConfirm": "Turn on and read this",
+    "privacyCancel": "Cancel",
+    "stopSend": "Stop sending",
+    "stoppedSendKeep": "Sending stopped. The transcript stays on this Mac. Nothing new was sent.",
+    "isolatedHint": "This stopped fragment stays local. Retry only this piece if you want to send it.",
+    "retryIsolated": "Retry this fragment"
   },
   "notices": {
     "errorOne": "{{n}} error",

@@ -960,8 +960,8 @@
     "filePostProcessFailed": "後處理未完成，因此按原樣儲存轉錄內容。",
     "fileTranscriptionFailedTitle": "檔案轉錄失敗",
     "transcriptionFailedTitle": "轉錄失敗",
-    "microphoneBusyTitle": "Microphone In Use",
-    "microphoneBusy": "The microphone is already in use. Finish or cancel the current recording, then try again.",
+    "microphoneBusyTitle": "麥克風使用中",
+    "microphoneBusy": "麥克風正在使用。請先結束或取消目前的錄音，再試一次。",
     "clipboardBusyTitle": "Clipboard In Use",
     "clipboardBusy": "The clipboard is already in use. Finish the current paste, then try again."
   },
@@ -1042,6 +1042,13 @@
     "recoverRetryRequest": "待重試請求",
     "restoreCopyOnly": "這份找回的草稿只能複製。原來的選取範圍已經不能再寫回。",
     "retryTranscribe": "重試轉寫",
-    "retryTranscribeHint": "錄音還留在本機。準備好後再重試轉寫。"
+    "retryTranscribeHint": "錄音還留在本機。準備好後再重試轉寫。",
+    "privacyNotice": "目前選文，以及你主動追問後的轉寫文字，會傳給已設定的模型服務。錄音留在本機。一般聽寫照舊。",
+    "privacyConfirm": "開啟並讀這段",
+    "privacyCancel": "取消",
+    "stopSend": "停發",
+    "stoppedSendKeep": "已停發。轉寫留在本機，這一輪沒有繼續送出。",
+    "isolatedHint": "這段停發內容只留在本機。要傳送時請只重試這一條。",
+    "retryIsolated": "重試這一條"
   }
 }

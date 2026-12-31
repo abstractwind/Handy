@@ -19,6 +19,8 @@ pub enum ReaderEscPhase {
     Opening,
     Recording,
     Transcribing,
+    Waiting,
+    PrivacyConfirm,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,9 +84,15 @@ pub fn route_escape(
     if !card_visible || matches!(phase, ReaderEscPhase::Hidden) {
         return EscapeAction::PassThrough;
     }
+    if matches!(phase, ReaderEscPhase::PrivacyConfirm) {
+        return EscapeAction::DismissIdleCard;
+    }
     if matches!(
         phase,
-        ReaderEscPhase::Opening | ReaderEscPhase::Recording | ReaderEscPhase::Transcribing
+        ReaderEscPhase::Opening
+            | ReaderEscPhase::Recording
+            | ReaderEscPhase::Transcribing
+            | ReaderEscPhase::Waiting
     ) || mic == MicHolder::Reader
     {
         return EscapeAction::InterruptReader;
@@ -120,9 +128,14 @@ pub fn route_capture_interrupt(
             if !card_visible || matches!(phase, ReaderEscPhase::Hidden) {
                 return EscapeAction::PassThrough;
             }
-            if matches!(
+            if matches!(phase, ReaderEscPhase::PrivacyConfirm) {
+                EscapeAction::DismissIdleCard
+            } else if matches!(
                 phase,
-                ReaderEscPhase::Opening | ReaderEscPhase::Recording | ReaderEscPhase::Transcribing
+                ReaderEscPhase::Opening
+                    | ReaderEscPhase::Recording
+                    | ReaderEscPhase::Transcribing
+                    | ReaderEscPhase::Waiting
             ) || mic == MicHolder::Reader
             {
                 EscapeAction::InterruptReader
@@ -136,9 +149,14 @@ pub fn route_capture_interrupt(
             if !card_visible || matches!(phase, ReaderEscPhase::Hidden) {
                 return EscapeAction::PassThrough;
             }
-            if matches!(
+            if matches!(phase, ReaderEscPhase::PrivacyConfirm) {
+                EscapeAction::DismissIdleCard
+            } else if matches!(
                 phase,
-                ReaderEscPhase::Opening | ReaderEscPhase::Recording | ReaderEscPhase::Transcribing
+                ReaderEscPhase::Opening
+                    | ReaderEscPhase::Recording
+                    | ReaderEscPhase::Transcribing
+                    | ReaderEscPhase::Waiting
             ) || mic == MicHolder::Reader
             {
                 EscapeAction::InterruptReader
@@ -182,6 +200,18 @@ mod tests {
         assert_eq!(
             route_escape(true, ReaderEscPhase::Transcribing, MicHolder::None, false),
             EscapeAction::InterruptReader
+        );
+        assert_eq!(
+            route_escape(true, ReaderEscPhase::Waiting, MicHolder::None, false),
+            EscapeAction::InterruptReader
+        );
+    }
+
+    #[test]
+    fn privacy_confirm_escape_collapses_without_consent() {
+        assert_eq!(
+            route_escape(true, ReaderEscPhase::PrivacyConfirm, MicHolder::None, false),
+            EscapeAction::DismissIdleCard
         );
     }
 

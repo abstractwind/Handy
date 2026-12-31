@@ -11,6 +11,8 @@ import {
   shouldShowAdopt,
   shouldShowCandidateActions,
   shouldShowCopy,
+  shouldShowPrivacyActions,
+  shouldShowStopSend,
   supplementIsLong,
   visibleSupplement,
   type ReaderCardState,
@@ -35,6 +37,9 @@ const emptyState: ReaderCardState = {
   check_microphone: false,
   copy_only_restore: false,
   pending_transcribe: false,
+  isolated: [],
+  privacy_notice: false,
+  can_stop_send: false,
 };
 
 const ReaderCard: React.FC = () => {
@@ -97,8 +102,11 @@ const ReaderCard: React.FC = () => {
     if (state.status === "empty-speech") return t("reader.emptySpeech");
     if (state.status === "record-failed") return t("reader.recordFailed");
     if (state.status === "save-failed") return t("reader.saveFailed");
-    if (state.status === "interrupted-saved")
-      return t("reader.interruptedSaved");
+    if (state.status === "interrupted-saved" || state.status === "stopped-send")
+      return t("reader.stoppedSendKeep");
+    if (state.status === "isolated") return t("reader.isolatedHint");
+    if (state.status === "privacy" || shouldShowPrivacyActions(state))
+      return t("reader.privacyNotice");
     if (state.status === "retry-transcribe" || state.pending_transcribe) {
       return t("reader.retryTranscribeHint");
     }
@@ -146,6 +154,25 @@ const ReaderCard: React.FC = () => {
   return (
     <div className="reader-card">
       <h1>{t("reader.title")}</h1>
+      {shouldShowPrivacyActions(state) ? (
+        <section className="reader-privacy">
+          <p>{t("reader.privacyNotice")}</p>
+          <div className="reader-actions">
+            <button
+              type="button"
+              onClick={() => void invoke("reader_privacy_confirm")}
+            >
+              {t("reader.privacyConfirm")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void invoke("reader_privacy_cancel")}
+            >
+              {t("reader.privacyCancel")}
+            </button>
+          </div>
+        </section>
+      ) : null}
       <section className="reader-upper">
         {question ? <p className="reader-question">{question}</p> : null}
         {state.question_is_excerpt ? (
@@ -159,7 +186,47 @@ const ReaderCard: React.FC = () => {
         ) : null}
       </section>
       <section className="reader-lower">
-        {statusText ? <p className="reader-status">{statusText}</p> : null}
+        {statusText && !shouldShowPrivacyActions(state) ? (
+          <p className="reader-status">{statusText}</p>
+        ) : null}
+        {shouldShowStopSend(state) ? (
+          <div className="reader-actions">
+            <button
+              type="button"
+              onClick={() => void invoke("reader_stop_send")}
+            >
+              {t("reader.stopSend")}
+            </button>
+          </div>
+        ) : null}
+        {(state.isolated ?? []).length > 0 ? (
+          <div className="reader-isolated">
+            <p className="reader-status">{t("reader.isolatedHint")}</p>
+            {(state.isolated ?? []).map((fragment) => (
+              <div key={fragment.id} className="reader-supplement">
+                <p>{fragment.text}</p>
+                <div className="reader-actions">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void invoke("reader_copy_isolated", { id: fragment.id })
+                    }
+                  >
+                    {t("reader.copySupplement")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void invoke("reader_retry_isolated", { id: fragment.id })
+                    }
+                  >
+                    {t("reader.retryIsolated")}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {capturing && state.phase !== "transcribing" ? (
           <div className="reader-meter" aria-hidden="true">
             {bars.map((height, index) => (

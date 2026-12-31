@@ -132,8 +132,9 @@ impl Harness {
         }
         let spoken = self.pending_spoken.clone().unwrap_or_default();
         if !spoken.trim().is_empty() {
-            self.session.append_supplement(&spoken);
+            self.session.set_pending_fragment(&spoken);
         }
+        self.session.interrupt_keep_card();
         let draft = ReaderDraft {
             selection: self.session.selection().unwrap_or("").to_string(),
             discussion: self
@@ -142,12 +143,18 @@ impl Harness {
                 .or(self.session.reply())
                 .unwrap_or("")
                 .to_string(),
-            transcript: self.session.merged_supplement().unwrap_or_default(),
+            transcript: self
+                .session
+                .isolated()
+                .last()
+                .map(|item| item.text.clone())
+                .or_else(|| self.session.merged_supplement())
+                .unwrap_or_default(),
             supplements: self.session.supplements().to_vec(),
             candidate: self.session.candidate().map(str::to_string),
+            isolated: self.session.isolated().to_vec(),
         };
         let _ = self.store.persist_and_read_back(&draft);
-        self.session.interrupt_keep_card();
         self.status = Some("interrupted-saved");
     }
 
@@ -305,6 +312,7 @@ fn idle_escape_with_unwritten_candidate_saves_full_draft() {
         transcript: harness.session.merged_supplement().unwrap_or_default(),
         supplements: harness.session.supplements().to_vec(),
         candidate: harness.session.candidate().map(str::to_string),
+        isolated: harness.session.isolated().to_vec(),
     };
     assert_eq!(
         harness.store.persist_and_read_back(&draft),
@@ -345,6 +353,7 @@ fn run_retry_case(label: &str, kind: FailureKind) {
         transcript: SPOKEN.into(),
         supplements: vec![SPOKEN.into()],
         candidate: None,
+        isolated: Vec::new(),
     };
     assert!(matches!(
         harness.store.persist_and_read_back(&draft),

@@ -10,7 +10,7 @@ use tauri_nspanel::{tauri_panel, CollectionBehavior, PanelBuilder, PanelLevel, S
 
 const CARD_LABEL: &str = "reader_card";
 const CARD_WIDTH: f64 = 320.0;
-const CARD_HEIGHT: f64 = 380.0;
+const CARD_HEIGHT: f64 = 460.0;
 
 #[cfg(target_os = "macos")]
 tauri_panel! {
@@ -41,6 +41,9 @@ pub struct ReaderCardState {
     pub check_microphone: bool,
     pub copy_only_restore: bool,
     pub pending_transcribe: bool,
+    pub isolated: Vec<super::isolate::IsolatedFragment>,
+    pub privacy_notice: bool,
+    pub can_stop_send: bool,
 }
 
 pub fn create_card(app: &AppHandle) {
@@ -244,6 +247,7 @@ pub fn phase_name(phase: &CardPhase) -> &'static str {
         CardPhase::Occupied => "occupied",
         CardPhase::WriteUnconfirmed => "unconfirmed",
         CardPhase::Written => "written",
+        CardPhase::PrivacyConfirm => "privacy",
     }
 }
 

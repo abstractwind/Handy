@@ -88,6 +88,7 @@ mod tests {
             transcript: "请区分事实和推测。".into(),
             supplements: vec!["请区分事实和推测。".into()],
             candidate: None,
+            isolated: Vec::new(),
         }
     }
 

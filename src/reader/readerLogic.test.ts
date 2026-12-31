@@ -8,6 +8,8 @@ import {
   copySupplementPayload,
   retryAllowed,
   retryHint,
+  shouldShowPrivacyActions,
+  shouldShowStopSend,
   shouldShowAdopt,
   shouldShowCandidateActions,
   shouldShowCopy,
@@ -105,5 +107,11 @@ assert.equal(retryAllowed(false), true);
 assert.equal(retryHint("offline"), "这段话还在 · 重试");
 assert.equal(retryHint("timeout"), "这段话还在 · 重试");
 assert.equal(retryHint("model"), "这段话还在 · 重试");
+
+assert.equal(shouldShowPrivacyActions({ phase: "privacy" }), true);
+assert.equal(shouldShowPrivacyActions({ phase: "reply" }), false);
+assert.equal(shouldShowStopSend({ phase: "transcribing" }), true);
+assert.equal(shouldShowStopSend({ phase: "waiting" }), true);
+assert.equal(shouldShowStopSend({ phase: "reply" }), false);
 
 console.log("readerLogic: all assertions passed");

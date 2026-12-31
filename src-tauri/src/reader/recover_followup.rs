@@ -40,6 +40,7 @@ fn draft(selection: &str, transcript: &str, candidate: Option<&str>) -> ReaderDr
             vec![transcript.into()]
         },
         candidate: candidate.map(str::to_string),
+        isolated: Vec::new(),
     }
 }
 
@@ -404,6 +405,7 @@ fn restore_session(record: &RecoverRecord) -> ReaderSession {
         candidate: record.draft.candidate.clone(),
         pending_transcribe: record.pending_transcribe,
         pending_request: record.pending_request,
+        isolated: record.draft.isolated.clone(),
     });
     session
 }

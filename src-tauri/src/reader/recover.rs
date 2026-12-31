@@ -123,7 +123,11 @@ pub fn qualifies(record: &RecoverRecord) -> bool {
         .candidate
         .as_ref()
         .is_some_and(|text| !text.trim().is_empty());
-    has_transcript || has_supplement || has_candidate || record.pending_transcribe
+    let has_isolated = draft
+        .isolated
+        .iter()
+        .any(|item| !item.text.trim().is_empty());
+    has_transcript || has_supplement || has_candidate || has_isolated || record.pending_transcribe
 }
 
 pub fn status_of(record: &RecoverRecord) -> RecoverStatus {
@@ -240,10 +244,11 @@ fn sort_rounds_newest_first(rounds: &mut [RecoverRecord]) {
     });
 }
 
-fn oldest_round_index(rounds: &[RecoverRecord]) -> Option<usize> {
+fn oldest_round_index_skipping(rounds: &[RecoverRecord], skip_id: Option<&str>) -> Option<usize> {
     rounds
         .iter()
         .enumerate()
+        .filter(|(_, record)| skip_id.is_none_or(|id| record.id != id))
         .min_by(|(_, a), (_, b)| {
             a.updated_at_ms
                 .cmp(&b.updated_at_ms)
@@ -343,7 +348,8 @@ fn evict_drafts(
         if !over_count && !over_bytes {
             break;
         }
-        let Some(index) = oldest_round_index(&library.rounds) else {
+        let Some(index) = oldest_round_index_skipping(&library.rounds, store.active_round_id())
+        else {
             break;
         };
         let record = library.rounds.remove(index);
@@ -731,6 +737,7 @@ mod tests {
                 vec![transcript.into()]
             },
             candidate: candidate.map(str::to_string),
+            isolated: Vec::new(),
         }
     }
 
@@ -1118,6 +1125,7 @@ mod tests {
             candidate: record.draft.candidate.clone(),
             pending_transcribe: record.pending_transcribe,
             pending_request: record.pending_request,
+            isolated: record.draft.isolated.clone(),
         });
         // Restore itself must not open the mic, send a request, copy, or paste.
         assert_eq!(mic_opens, 0);
@@ -1159,6 +1167,7 @@ mod tests {
             candidate: Some("候选".into()),
             pending_transcribe: false,
             pending_request: false,
+            isolated: Vec::new(),
         });
         assert!(!session.writable());
         assert!(session.copy_only_restore());
@@ -1191,5 +1200,84 @@ mod tests {
         assert_eq!(TOMBSTONE_MAX_COUNT, 64);
         assert_eq!(TOMBSTONE_MAX_BYTES, 64 * 1024);
         assert_eq!(DRAFT_TTL_MS, 86_400_000);
+    }
+
+    #[test]
+    fn count_eviction_skips_the_active_round_and_its_audio() {
+        let store = DraftStore::new(temp_dir("skip-count"))
+            .with_now(1)
+            .with_capacity(crate::reader::draft::CapacityLimits {
+                draft_max_count: 2,
+                draft_max_bytes: DRAFT_MAX_BYTES,
+                tombstone_max_count: TOMBSTONE_MAX_COUNT,
+                tombstone_max_bytes: TOMBSTONE_MAX_BYTES,
+            })
+            .with_active_round("active");
+        store
+            .write_round_audio_for_test("active", &[0.1, 0.0])
+            .unwrap();
+        upsert_now(
+            &store.clone().with_now(10),
+            "active",
+            draft("活跃选文", "活跃补充", None),
+            true,
+            false,
+        );
+        upsert_now(
+            &store.clone().with_now(20),
+            "old",
+            draft("旧选文", "旧补充", None),
+            false,
+            false,
+        );
+        upsert_now(
+            &store.clone().with_now(30),
+            "newer",
+            draft("新选文", "新补充", None),
+            false,
+            false,
+        );
+        let listed = list_recoverable(&store);
+        assert!(listed.iter().any(|item| item.id == "active"));
+        assert!(round_audio_exists(&store, "active"));
+        assert!(listed.iter().all(|item| item.id != "old"));
+        assert_eq!(listed.len(), 2);
+    }
+
+    #[test]
+    fn byte_eviction_skips_the_active_round_and_its_audio() {
+        let store = DraftStore::new(temp_dir("skip-bytes"))
+            .with_now(1)
+            .with_capacity(crate::reader::draft::CapacityLimits {
+                draft_max_count: 20,
+                draft_max_bytes: 1_000,
+                tombstone_max_count: TOMBSTONE_MAX_COUNT,
+                tombstone_max_bytes: TOMBSTONE_MAX_BYTES,
+            })
+            .with_active_round("active");
+        store
+            .write_round_audio_for_test("old", &[0.0; 2048])
+            .unwrap();
+        upsert_now(
+            &store.clone().with_now(10),
+            "old",
+            draft("旧选文", "旧补充", None),
+            true,
+            false,
+        );
+        store
+            .write_round_audio_for_test("active", &[0.1; 2048])
+            .unwrap();
+        upsert_now(
+            &store.clone().with_now(20),
+            "active",
+            draft("活跃选文", "活跃补充", None),
+            true,
+            false,
+        );
+        assert!(get_record(&store, "active").is_some());
+        assert!(round_audio_exists(&store, "active"));
+        assert!(get_record(&store, "old").is_none());
+        assert!(!round_audio_exists(&store, "old"));
     }
 }

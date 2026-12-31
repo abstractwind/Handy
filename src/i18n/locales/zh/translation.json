@@ -1006,7 +1006,14 @@
     "recoverRetryRequest": "待重试请求",
     "restoreCopyOnly": "这份找回的草稿只能复制。原来的选区已经不能再写回。",
     "retryTranscribe": "重试转写",
-    "retryTranscribeHint": "录音还留在本机。准备好后再重试转写。"
+    "retryTranscribeHint": "录音还留在本机。准备好后再重试转写。",
+    "privacyNotice": "当前选文，以及你主动追问后的转写文字，会发给已配置的模型服务。录音留在本机。普通听写照旧。",
+    "privacyConfirm": "开启并读这段",
+    "privacyCancel": "取消",
+    "stopSend": "停发",
+    "stoppedSendKeep": "已停发。转写留在本机，这一轮没有继续发出。",
+    "isolatedHint": "这段停发内容只留在本机。要发送时请只重试这一条。",
+    "retryIsolated": "重试这一条"
   },
   "notices": {
     "errorOne": "{{n}} 个错误",
