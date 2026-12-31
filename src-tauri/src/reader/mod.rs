@@ -22,6 +22,8 @@ mod isolate;
 mod live;
 #[cfg(test)]
 mod m41;
+#[cfg(test)]
+mod m41_followup;
 mod merge;
 mod mutex;
 mod offset;
