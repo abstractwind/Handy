@@ -62,9 +62,7 @@ use crate::settings::get_settings;
 use capture::CaptureSession;
 use card::{emit_state, hide_card, phase_name, show_card, ReaderCardState};
 use draft::{DraftStore, ReaderDraft};
-use escape::{
-    route_escape, should_save_idle_draft, EscapeAction, EscapeGate, MicHolder, ReaderEscPhase,
-};
+use escape::{should_save_idle_draft, EscapeAction, EscapeGate, MicHolder, ReaderEscPhase};
 use hold::{effective_hold_ms, HoldDecision, HoldEvent, HoldGate, DEFAULT_HOLD_MS};
 use interrupt::{should_release_reader_mic, InterruptGuard, InterruptToken};
 use mutex::{release, try_acquire};
