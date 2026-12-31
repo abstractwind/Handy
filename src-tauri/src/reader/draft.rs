@@ -15,6 +15,8 @@ pub struct ReaderDraft {
     pub supplements: Vec<String>,
     #[serde(default)]
     pub candidate: Option<String>,
+    #[serde(default)]
+    pub isolated: Vec<super::isolate::IsolatedFragment>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +49,7 @@ pub struct DraftStore {
     dir: PathBuf,
     now_override_ms: Option<u64>,
     capacity_override: Option<CapacityLimits>,
+    active_round_id: Option<String>,
 }
 
 impl DraftStore {
@@ -55,7 +58,22 @@ impl DraftStore {
             dir,
             now_override_ms: None,
             capacity_override: None,
+            active_round_id: None,
         }
+    }
+
+    pub fn active_round_id(&self) -> Option<&str> {
+        self.active_round_id.as_deref()
+    }
+
+    pub fn set_active_round_id(&mut self, id: Option<String>) {
+        self.active_round_id = id.filter(|value| !value.is_empty());
+    }
+
+    #[cfg(test)]
+    pub fn with_active_round(mut self, id: impl Into<String>) -> Self {
+        self.set_active_round_id(Some(id.into()));
+        self
     }
 
     pub fn capacity(&self) -> CapacityLimits {
@@ -177,6 +195,7 @@ mod tests {
             transcript: "请区分事实和推测。".into(),
             supplements: vec!["请区分事实和推测。".into()],
             candidate: None,
+            isolated: Vec::new(),
         }
     }
 

@@ -21,6 +21,7 @@ pub enum CardPhase {
     Occupied,
     WriteUnconfirmed,
     Written,
+    PrivacyConfirm,
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +34,7 @@ pub struct RestoreDraft {
     pub candidate: Option<String>,
     pub pending_transcribe: bool,
     pub pending_request: bool,
+    pub isolated: Vec<super::isolate::IsolatedFragment>,
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +55,10 @@ pub struct ReaderSession {
     copy_only_restore: bool,
     pending_transcribe: bool,
     pending_request: bool,
+    isolated: Vec<super::isolate::IsolatedFragment>,
+    pending_fragment: Option<String>,
+    last_round_generated: bool,
+    privacy_selection: Option<String>,
 }
 
 impl Default for ReaderSession {
@@ -74,6 +80,10 @@ impl Default for ReaderSession {
             copy_only_restore: false,
             pending_transcribe: false,
             pending_request: false,
+            isolated: Vec::new(),
+            pending_fragment: None,
+            last_round_generated: false,
+            privacy_selection: None,
         }
     }
 }
@@ -155,6 +165,68 @@ impl ReaderSession {
         self.pending_request
     }
 
+    pub fn isolated(&self) -> &[super::isolate::IsolatedFragment] {
+        &self.isolated
+    }
+
+    pub fn pending_fragment(&self) -> Option<&str> {
+        self.pending_fragment.as_deref()
+    }
+
+    pub fn last_round_generated(&self) -> bool {
+        self.last_round_generated
+    }
+
+    pub fn privacy_selection(&self) -> Option<&str> {
+        self.privacy_selection.as_deref()
+    }
+
+    pub fn begin_privacy_confirm(&mut self, selection: String) {
+        self.phase = CardPhase::PrivacyConfirm;
+        self.privacy_selection = Some(selection.clone());
+        self.selection = Some(selection.clone());
+        self.pinned_question = Some(selection);
+        self.question_is_excerpt = true;
+        self.reply = None;
+        self.candidate = None;
+    }
+
+    pub fn set_pending_fragment(&mut self, spoken: &str) {
+        let spoken = spoken.trim();
+        self.pending_fragment = if spoken.is_empty() {
+            None
+        } else {
+            Some(spoken.to_string())
+        };
+    }
+
+    pub fn isolate_pending_fragment(&mut self) {
+        if let Some(pending) = self.pending_fragment.take() {
+            self.isolated = super::isolate::isolate_fragment(&self.isolated, &pending);
+        }
+    }
+
+    pub fn commit_pending_fragment(&mut self) {
+        if let Some(pending) = self.pending_fragment.take() {
+            self.supplements = super::merge::merge_supplement(&self.supplements, &pending);
+        }
+        self.last_round_generated = true;
+    }
+
+    pub fn drop_isolated(&mut self, id: &str) {
+        self.isolated.retain(|item| item.id != id);
+    }
+
+    pub fn outbound_for_turn(&self, retry_fragment_id: Option<&str>) -> String {
+        super::isolate::outbound_spoken(
+            &self.supplements,
+            &self.isolated,
+            self.pending_fragment.as_deref().unwrap_or(""),
+            self.last_round_generated,
+            retry_fragment_id,
+        )
+    }
+
     pub fn set_generation(&mut self, generation: u64) {
         self.generation = generation;
     }
@@ -200,6 +272,10 @@ impl ReaderSession {
         self.copy_only_restore = false;
         self.pending_transcribe = false;
         self.pending_request = false;
+        self.isolated.clear();
+        self.pending_fragment = None;
+        self.last_round_generated = false;
+        self.privacy_selection = None;
         self.current_token()
     }
 
@@ -214,6 +290,7 @@ impl ReaderSession {
             candidate,
             pending_transcribe,
             pending_request,
+            isolated,
         } = input;
         self.round = self.round.saturating_add(1);
         self.request = self.request.saturating_add(1);
@@ -238,6 +315,10 @@ impl ReaderSession {
         self.copy_only_restore = true;
         self.pending_transcribe = pending_transcribe;
         self.pending_request = pending_request;
+        self.isolated = isolated;
+        self.pending_fragment = None;
+        self.last_round_generated = self.reply.is_some();
+        self.privacy_selection = None;
         self.phase = if pending_request || pending_transcribe {
             CardPhase::Retryable
         } else {
@@ -260,7 +341,10 @@ impl ReaderSession {
         }
         if matches!(
             self.phase,
-            CardPhase::OpeningMic | CardPhase::RecordingFollowUp | CardPhase::Transcribing
+            CardPhase::OpeningMic
+                | CardPhase::RecordingFollowUp
+                | CardPhase::Transcribing
+                | CardPhase::PrivacyConfirm
         ) {
             return None;
         }
@@ -307,12 +391,16 @@ impl ReaderSession {
 
     pub fn interrupt_keep_card(&mut self) {
         if self.is_visible() {
+            self.isolate_pending_fragment();
+            self.last_round_generated = false;
             self.request = self.request.saturating_add(1);
-            self.phase = if self.reply.is_some() || self.has_voice_supplement() {
-                CardPhase::ShowingReply
-            } else {
-                CardPhase::Reading
-            };
+            self.phase =
+                if self.reply.is_some() || self.has_voice_supplement() || !self.isolated.is_empty()
+                {
+                    CardPhase::ShowingReply
+                } else {
+                    CardPhase::Reading
+                };
         }
     }
 
@@ -340,6 +428,7 @@ impl ReaderSession {
         }
         self.reply = Some(reply);
         self.candidate = candidate;
+        self.commit_pending_fragment();
         self.phase = CardPhase::ShowingReply;
         true
     }
@@ -361,6 +450,10 @@ impl ReaderSession {
         self.copy_only_restore = false;
         self.pending_transcribe = false;
         self.pending_request = false;
+        self.isolated.clear();
+        self.pending_fragment = None;
+        self.last_round_generated = false;
+        self.privacy_selection = None;
     }
 
     /// Empty follow-up speech keeps the selection, discussion, and candidate.
@@ -525,6 +618,7 @@ mod tests {
             candidate: Some("未写回候选稿".into()),
             pending_transcribe: false,
             pending_request: false,
+            isolated: Vec::new(),
         });
         session.set_writable(true);
         assert!(session.copy_only_restore());
@@ -599,5 +693,22 @@ mod tests {
         session.dismiss();
         assert!(!session.apply_reply(follow, "revive".into(), None));
         assert!(!session.is_visible());
+    }
+
+    #[test]
+    fn stop_send_isolates_pending_speech_from_the_next_outbound() {
+        let mut session = ReaderSession::new();
+        let first = session.begin_read("合成选文：河流为何改道。".into());
+        session.apply_reply(first, "核心是河流为何改道。".into(), None);
+        session.set_pending_fragment("这段先停发。");
+        session.interrupt_keep_card();
+        assert_eq!(session.isolated().len(), 1);
+        assert!(session.merged_supplement().is_none());
+        session.set_pending_fragment("下一轮只问层次。");
+        let outbound = session.outbound_for_turn(None);
+        assert_eq!(outbound, "下一轮只问层次。");
+        assert!(!outbound.contains("这段先停发。"));
+        let retry = session.outbound_for_turn(Some("iso-1"));
+        assert_eq!(retry, "这段先停发。");
     }
 }

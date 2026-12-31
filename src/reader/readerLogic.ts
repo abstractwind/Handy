@@ -9,7 +9,8 @@ export type ReaderPhase =
   | "retry"
   | "occupied"
   | "unconfirmed"
-  | "written";
+  | "written"
+  | "privacy";
 
 export interface ReaderCardState {
   phase: ReaderPhase | string;
@@ -29,6 +30,9 @@ export interface ReaderCardState {
   check_microphone?: boolean;
   copy_only_restore?: boolean;
   pending_transcribe?: boolean;
+  isolated?: { id: string; text: string }[];
+  privacy_notice?: boolean;
+  can_stop_send?: boolean;
 }
 
 export const shouldShowCandidateActions = (
@@ -104,3 +108,15 @@ export const retryHint = (kind: "offline" | "timeout" | "model"): string => {
 export const copySupplementPayload = (
   fullTranscript: string | null | undefined,
 ): string => fullTranscript ?? "";
+
+export const shouldShowPrivacyActions = (
+  state: Pick<ReaderCardState, "phase" | "privacy_notice">,
+): boolean => state.phase === "privacy" || state.privacy_notice === true;
+
+export const shouldShowStopSend = (
+  state: Pick<ReaderCardState, "phase" | "can_stop_send">,
+): boolean =>
+  state.can_stop_send === true ||
+  state.phase === "transcribing" ||
+  state.phase === "waiting" ||
+  state.phase === "reading";
