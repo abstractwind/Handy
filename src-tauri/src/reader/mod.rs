@@ -784,28 +784,40 @@ fn finish_follow_up_recording(app: &AppHandle) {
         }
         complete_follow_up_after_transcript(
             &app,
-            token,
-            interrupt_token,
-            &selection,
-            &discussion,
-            spoken,
-            digital_silence,
-            false,
+            FollowUpTurn {
+                token,
+                interrupt_token,
+                selection,
+                discussion,
+                spoken,
+                digital_silence,
+                interrupted: false,
+            },
         )
         .await;
     });
 }
 
-async fn complete_follow_up_after_transcript(
-    app: &AppHandle,
+struct FollowUpTurn {
     token: RoundToken,
     interrupt_token: InterruptToken,
-    selection: &str,
-    discussion: &str,
+    selection: String,
+    discussion: String,
     spoken: String,
     digital_silence: bool,
     interrupted: bool,
-) {
+}
+
+async fn complete_follow_up_after_transcript(app: &AppHandle, turn: FollowUpTurn) {
+    let FollowUpTurn {
+        token,
+        interrupt_token,
+        selection,
+        discussion,
+        spoken,
+        digital_silence,
+        interrupted,
+    } = turn;
     let audio = FollowUpAudio {
         transcript: spoken.clone(),
         digital_silence,
