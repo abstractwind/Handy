@@ -26,6 +26,8 @@ mod pipeline;
 mod pointer;
 mod prompt;
 mod recover;
+#[cfg(test)]
+mod recover_followup;
 mod selection;
 mod session;
 mod speech;

@@ -50,3 +50,20 @@ export const restoreAdoptAllowed = (
   copyOnlyRestore: boolean,
   writable: boolean,
 ): boolean => !copyOnlyRestore && writable;
+
+export const historyEntryAfterDelete = (
+  items: readonly RecoverSummary[],
+  deletedId: string,
+  expanded: boolean,
+): {
+  items: RecoverSummary[];
+  visible: boolean;
+  shown: RecoverSummary[];
+} => {
+  const next = items.filter((item) => item.id !== deletedId);
+  return {
+    items: next,
+    visible: shouldShowRecoverEntry(next),
+    shown: visibleRecoverItems(next, expanded),
+  };
+};

@@ -315,7 +315,6 @@ fn close_round(
             });
         }
         remove_round_audio(dir, id);
-        evict_tombstones(library, tombs);
         return save_tombstones(dir, tombs);
     };
     let record = library.rounds.remove(index);
@@ -327,14 +326,20 @@ fn close_round(
         closed_at_ms: now_ms,
         reason,
     });
-    evict_tombstones(library, tombs);
     save_library(dir, library) && save_tombstones(dir, tombs)
 }
 
-fn evict_drafts(dir: &Path, library: &mut LibraryFile, tombs: &mut TombstoneFile, now_ms: u64) {
+fn evict_drafts(
+    store: &DraftStore,
+    library: &mut LibraryFile,
+    tombs: &mut TombstoneFile,
+    now_ms: u64,
+) {
+    let dir = store.dir();
+    let limits = store.capacity();
     loop {
-        let over_count = library.rounds.len() > DRAFT_MAX_COUNT;
-        let over_bytes = library_bytes(dir, library) > DRAFT_MAX_BYTES;
+        let over_count = library.rounds.len() > limits.draft_max_count;
+        let over_bytes = library_bytes(dir, library) > limits.draft_max_bytes;
         if !over_count && !over_bytes {
             break;
         }
@@ -351,13 +356,14 @@ fn evict_drafts(dir: &Path, library: &mut LibraryFile, tombs: &mut TombstoneFile
             reason: CloseReason::Evicted,
         });
     }
-    evict_tombstones(library, tombs);
+    evict_tombstones(store, library, tombs);
 }
 
-fn evict_tombstones(library: &mut LibraryFile, tombs: &mut TombstoneFile) {
+fn evict_tombstones(store: &DraftStore, library: &mut LibraryFile, tombs: &mut TombstoneFile) {
+    let limits = store.capacity();
     loop {
-        let over_count = tombs.items.len() > TOMBSTONE_MAX_COUNT;
-        let over_bytes = tombstone_bytes(tombs) > TOMBSTONE_MAX_BYTES;
+        let over_count = tombs.items.len() > limits.tombstone_max_count;
+        let over_bytes = tombstone_bytes(tombs) > limits.tombstone_max_bytes;
         if !over_count && !over_bytes {
             break;
         }
@@ -415,7 +421,8 @@ pub fn maintain(store: &DraftStore) {
     expire_rounds(dir, &mut library, &mut tombs, now);
     degrade_missing_audio(dir, &mut library);
     library.rounds.retain(qualifies);
-    evict_drafts(dir, &mut library, &mut tombs, now);
+    evict_drafts(store, &mut library, &mut tombs, now);
+    evict_tombstones(store, &mut library, &mut tombs);
     let _ = save_library(dir, &library);
     let _ = save_tombstones(dir, &tombs);
 }
@@ -560,7 +567,7 @@ pub fn upsert(store: &DraftStore, input: UpsertInput) -> Option<RecoverRecord> {
     library.rounds.retain(|item| item.id != record.id);
     library.rounds.push(record.clone());
     let mut tombs = tombs;
-    evict_drafts(dir, &mut library, &mut tombs, now);
+    evict_drafts(store, &mut library, &mut tombs, now);
     if !save_library(dir, &library) {
         return None;
     }
@@ -579,6 +586,9 @@ pub fn complete(store: &DraftStore, id: &str, reason: CloseReason) -> bool {
         .find(|record| record.id == id)
         .map(|record| record.draft.clone());
     let closed = close_round(dir, &mut library, &mut tombs, id, reason, store.now_ms());
+    evict_tombstones(store, &mut library, &mut tombs);
+    let _ = save_library(dir, &library);
+    let _ = save_tombstones(dir, &tombs);
     if let (Some(current), Some(closed_draft)) = (store.read(), closed_draft) {
         if current == closed_draft {
             let _ = fs::remove_file(store.draft_path());
@@ -640,6 +650,41 @@ pub fn read_round_audio(store: &DraftStore, id: &str) -> Option<Vec<f32>> {
 #[cfg(test)]
 pub fn round_audio_exists(store: &DraftStore, id: &str) -> bool {
     round_audio_path(store.dir(), id).exists()
+}
+
+#[cfg(test)]
+pub fn inspect_tombstones(store: &DraftStore) -> Vec<Tombstone> {
+    load_tombstones(store.dir()).items
+}
+
+#[cfg(test)]
+pub fn inspect_library_bytes(store: &DraftStore) -> u64 {
+    library_bytes(store.dir(), &load_library(store.dir()))
+}
+
+#[cfg(test)]
+pub fn inspect_tombstone_bytes(store: &DraftStore) -> u64 {
+    tombstone_bytes(&load_tombstones(store.dir()))
+}
+
+#[cfg(test)]
+pub fn inspect_library_raw(store: &DraftStore) -> String {
+    fs::read_to_string(library_path(store.dir())).unwrap_or_default()
+}
+
+#[cfg(test)]
+pub fn inspect_tombstone_raw(store: &DraftStore) -> String {
+    fs::read_to_string(tombstone_path(store.dir())).unwrap_or_default()
+}
+
+#[cfg(test)]
+pub fn inspect_current_raw(store: &DraftStore) -> String {
+    fs::read_to_string(store.draft_path()).unwrap_or_default()
+}
+
+#[cfg(test)]
+pub fn temp_audio_exists_for(store: &DraftStore) -> bool {
+    store.temp_audio_path().exists()
 }
 
 pub fn clear_round_audio(store: &DraftStore, id: &str) {

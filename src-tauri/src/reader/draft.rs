@@ -23,10 +23,30 @@ pub enum PersistOutcome {
     Failed,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct CapacityLimits {
+    pub draft_max_count: usize,
+    pub draft_max_bytes: u64,
+    pub tombstone_max_count: usize,
+    pub tombstone_max_bytes: u64,
+}
+
+impl CapacityLimits {
+    pub fn production() -> Self {
+        Self {
+            draft_max_count: super::recover::DRAFT_MAX_COUNT,
+            draft_max_bytes: super::recover::DRAFT_MAX_BYTES,
+            tombstone_max_count: super::recover::TOMBSTONE_MAX_COUNT,
+            tombstone_max_bytes: super::recover::TOMBSTONE_MAX_BYTES,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct DraftStore {
     dir: PathBuf,
     now_override_ms: Option<u64>,
+    capacity_override: Option<CapacityLimits>,
 }
 
 impl DraftStore {
@@ -34,7 +54,13 @@ impl DraftStore {
         Self {
             dir,
             now_override_ms: None,
+            capacity_override: None,
         }
+    }
+
+    pub fn capacity(&self) -> CapacityLimits {
+        self.capacity_override
+            .unwrap_or_else(CapacityLimits::production)
     }
 
     pub fn dir(&self) -> &std::path::Path {
@@ -48,6 +74,12 @@ impl DraftStore {
     #[cfg(test)]
     pub fn with_now(mut self, now_ms: u64) -> Self {
         self.now_override_ms = Some(now_ms);
+        self
+    }
+
+    #[cfg(test)]
+    pub fn with_capacity(mut self, limits: CapacityLimits) -> Self {
+        self.capacity_override = Some(limits);
         self
     }
 
