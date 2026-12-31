@@ -24,6 +24,18 @@ pub enum CardPhase {
 }
 
 #[derive(Clone, Debug)]
+pub struct RestoreDraft {
+    pub draft_id: String,
+    pub generation: u64,
+    pub selection: String,
+    pub discussion: String,
+    pub supplements: Vec<String>,
+    pub candidate: Option<String>,
+    pub pending_transcribe: bool,
+    pub pending_request: bool,
+}
+
+#[derive(Clone, Debug)]
 pub struct ReaderSession {
     round: u64,
     request: u64,
@@ -36,6 +48,11 @@ pub struct ReaderSession {
     pinned_question: Option<String>,
     question_is_excerpt: bool,
     supplements: Vec<String>,
+    draft_id: String,
+    generation: u64,
+    copy_only_restore: bool,
+    pending_transcribe: bool,
+    pending_request: bool,
 }
 
 impl Default for ReaderSession {
@@ -52,6 +69,11 @@ impl Default for ReaderSession {
             pinned_question: None,
             question_is_excerpt: false,
             supplements: Vec::new(),
+            draft_id: String::new(),
+            generation: 0,
+            copy_only_restore: false,
+            pending_transcribe: false,
+            pending_request: false,
         }
     }
 }
@@ -113,6 +135,38 @@ impl ReaderSession {
         !self.supplements.is_empty()
     }
 
+    pub fn draft_id(&self) -> &str {
+        &self.draft_id
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn copy_only_restore(&self) -> bool {
+        self.copy_only_restore
+    }
+
+    pub fn pending_transcribe(&self) -> bool {
+        self.pending_transcribe
+    }
+
+    pub fn pending_request(&self) -> bool {
+        self.pending_request
+    }
+
+    pub fn set_generation(&mut self, generation: u64) {
+        self.generation = generation;
+    }
+
+    pub fn mark_pending_transcribe(&mut self, pending: bool) {
+        self.pending_transcribe = pending;
+    }
+
+    pub fn mark_pending_request(&mut self, pending: bool) {
+        self.pending_request = pending;
+    }
+
     pub fn reader_holds_capture(&self) -> bool {
         matches!(
             self.phase,
@@ -125,7 +179,7 @@ impl ReaderSession {
     }
 
     pub fn set_writable(&mut self, writable: bool) {
-        self.writable = writable;
+        self.writable = writable && !self.copy_only_restore;
     }
 
     /// Start a new first-read round. Previous replies become stale.
@@ -141,6 +195,54 @@ impl ReaderSession {
         self.pinned_question = Some(selection);
         self.question_is_excerpt = true;
         self.supplements.clear();
+        self.draft_id = format!("round-{}", self.round);
+        self.generation = 0;
+        self.copy_only_restore = false;
+        self.pending_transcribe = false;
+        self.pending_request = false;
+        self.current_token()
+    }
+
+    /// Restore a saved round into the non-focus card. Old write-back is refused.
+    pub fn restore_from_draft(&mut self, input: RestoreDraft) -> RoundToken {
+        let RestoreDraft {
+            draft_id,
+            generation,
+            selection,
+            discussion,
+            supplements,
+            candidate,
+            pending_transcribe,
+            pending_request,
+        } = input;
+        self.round = self.round.saturating_add(1);
+        self.request = self.request.saturating_add(1);
+        self.selection = Some(selection);
+        self.reply = if discussion.trim().is_empty() {
+            None
+        } else {
+            Some(discussion.clone())
+        };
+        self.candidate = candidate;
+        self.writable = false;
+        self.adopting = false;
+        self.pinned_question = if discussion.trim().is_empty() {
+            self.selection.clone()
+        } else {
+            Some(discussion)
+        };
+        self.question_is_excerpt = self.reply.is_none();
+        self.supplements = supplements;
+        self.draft_id = draft_id;
+        self.generation = generation;
+        self.copy_only_restore = true;
+        self.pending_transcribe = pending_transcribe;
+        self.pending_request = pending_request;
+        self.phase = if pending_request || pending_transcribe {
+            CardPhase::Retryable
+        } else {
+            CardPhase::ShowingReply
+        };
         self.current_token()
     }
 
@@ -254,6 +356,11 @@ impl ReaderSession {
         self.pinned_question = None;
         self.question_is_excerpt = false;
         self.supplements.clear();
+        self.draft_id.clear();
+        self.generation = 0;
+        self.copy_only_restore = false;
+        self.pending_transcribe = false;
+        self.pending_request = false;
     }
 
     /// Empty follow-up speech keeps the selection, discussion, and candidate.
@@ -280,7 +387,7 @@ impl ReaderSession {
         if self.adopting || self.candidate.is_none() || !self.is_visible() {
             return false;
         }
-        if !self.writable {
+        if !self.writable || self.copy_only_restore {
             return false;
         }
         self.adopting = true;
@@ -404,6 +511,30 @@ mod tests {
         assert!(!session.begin_adopt());
         session.end_adopt();
         assert!(session.begin_adopt());
+    }
+
+    #[test]
+    fn restored_round_is_copy_only_and_cannot_adopt() {
+        let mut session = ReaderSession::new();
+        session.restore_from_draft(RestoreDraft {
+            draft_id: "round-keep".into(),
+            generation: 3,
+            selection: "合成选文".into(),
+            discussion: "读者在问河流为何改道。".into(),
+            supplements: vec!["请区分事实和推测。".into()],
+            candidate: Some("未写回候选稿".into()),
+            pending_transcribe: false,
+            pending_request: false,
+        });
+        session.set_writable(true);
+        assert!(session.copy_only_restore());
+        assert!(!session.writable());
+        assert!(!session.begin_adopt());
+        assert_eq!(session.candidate(), Some("未写回候选稿"));
+        assert_eq!(
+            session.merged_supplement().as_deref(),
+            Some("请区分事实和推测。")
+        );
     }
 
     #[test]

@@ -39,6 +39,8 @@ pub struct ReaderCardState {
     pub elapsed_label: Option<String>,
     pub level: f32,
     pub check_microphone: bool,
+    pub copy_only_restore: bool,
+    pub pending_transcribe: bool,
 }
 
 pub fn create_card(app: &AppHandle) {

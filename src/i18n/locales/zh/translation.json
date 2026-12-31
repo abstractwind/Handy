@@ -996,7 +996,17 @@
     "mySupplement": "我的补充",
     "expand": "展开",
     "collapse": "收起",
-    "copySupplement": "复制补充"
+    "copySupplement": "复制补充",
+    "recoverTitle": "继续刚才的讨论",
+    "recoverRestore": "恢复",
+    "recoverDelete": "删除",
+    "recoverPendingAdopt": "待采用",
+    "recoverHasSupplement": "含补充",
+    "recoverRetryTranscribe": "待重试转写",
+    "recoverRetryRequest": "待重试请求",
+    "restoreCopyOnly": "这份找回的草稿只能复制。原来的选区已经不能再写回。",
+    "retryTranscribe": "重试转写",
+    "retryTranscribeHint": "录音还留在本机。准备好后再重试转写。"
   },
   "notices": {
     "errorOne": "{{n}} 个错误",

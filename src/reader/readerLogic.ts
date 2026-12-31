@@ -27,6 +27,8 @@ export interface ReaderCardState {
   elapsed_label?: string | null;
   level?: number;
   check_microphone?: boolean;
+  copy_only_restore?: boolean;
+  pending_transcribe?: boolean;
 }
 
 export const shouldShowCandidateActions = (
@@ -36,8 +38,14 @@ export const shouldShowCandidateActions = (
   (state.phase === "reply" || state.phase === "unconfirmed");
 
 export const shouldShowAdopt = (
-  state: Pick<ReaderCardState, "candidate" | "phase" | "writable">,
-): boolean => shouldShowCandidateActions(state) && state.writable === true;
+  state: Pick<
+    ReaderCardState,
+    "candidate" | "phase" | "writable" | "copy_only_restore"
+  >,
+): boolean =>
+  shouldShowCandidateActions(state) &&
+  state.writable === true &&
+  state.copy_only_restore !== true;
 
 export const shouldShowCopy = (
   state: Pick<ReaderCardState, "candidate" | "phase">,

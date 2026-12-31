@@ -34,6 +34,13 @@ import {
 import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  recoverStatusKey,
+  shouldShowRecoverEntry,
+  visibleRecoverItems,
+  type RecoverSummary,
+} from "@/reader/recoverLogic";
 import { copyToClipboard } from "./clipboard";
 import {
   pickAndTranscribeFiles,
@@ -125,11 +132,13 @@ const HeaderButton: React.FC<HeaderButtonProps> = ({
 );
 
 export const HistorySettings: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const osType = useOsType();
   const jobs = useTranscriptionJobsStore((state) => state.jobs);
   const reads = useFileReadsStore((state) => state.reads);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [recoverItems, setRecoverItems] = useState<RecoverSummary[]>([]);
+  const [recoverExpanded, setRecoverExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(true);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -173,10 +182,20 @@ export const HistorySettings: React.FC = () => {
     }
   }, []);
 
+  const loadRecoverItems = useCallback(async () => {
+    try {
+      const items = await invoke<RecoverSummary[]>("reader_list_recoverable");
+      setRecoverItems(Array.isArray(items) ? items : []);
+    } catch {
+      setRecoverItems([]);
+    }
+  }, []);
+
   // Initial load
   useEffect(() => {
     loadPage();
-  }, [loadPage]);
+    void loadRecoverItems();
+  }, [loadPage, loadRecoverItems]);
 
   // Infinite scroll via IntersectionObserver
   useEffect(() => {
@@ -346,8 +365,72 @@ export const HistorySettings: React.FC = () => {
     );
   }
 
+  const restoreDraft = async (id: string) => {
+    try {
+      await invoke("reader_restore_draft", { id });
+      await loadRecoverItems();
+    } catch (error) {
+      console.error("Failed to restore reader draft:", error);
+    }
+  };
+
+  const deleteDraft = async (id: string) => {
+    try {
+      await invoke("reader_delete_recoverable", { id });
+      await loadRecoverItems();
+    } catch (error) {
+      console.error("Failed to delete reader draft:", error);
+    }
+  };
+
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
+      {shouldShowRecoverEntry(recoverItems) ? (
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setRecoverExpanded((value) => !value)}
+            className="px-4 text-sm font-medium text-text hover:text-logo-primary cursor-pointer"
+          >
+            {t("reader.recoverTitle")}
+          </button>
+          <div className="bg-background border border-line rounded-lg divide-y divide-line">
+            {visibleRecoverItems(recoverItems, recoverExpanded).map((item) => (
+              <div
+                key={item.id}
+                className="px-4 py-2 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm truncate">{item.selection_excerpt}</p>
+                  <p className="text-xs text-ink-3">
+                    {formatDateTime(
+                      String(Math.floor(item.updated_at_ms / 1000)),
+                      i18n.language,
+                    )}{" "}
+                    · {t(recoverStatusKey(item.status))}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    onClick={() => void restoreDraft(item.id)}
+                    variant="secondary"
+                    size="sm"
+                  >
+                    {t("reader.recoverRestore")}
+                  </Button>
+                  <Button
+                    onClick={() => void deleteDraft(item.id)}
+                    variant="secondary"
+                    size="sm"
+                  >
+                    {t("reader.recoverDelete")}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="space-y-2">
         <div className="px-4 flex items-center justify-between">
           <div>

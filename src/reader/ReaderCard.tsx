@@ -33,6 +33,8 @@ const emptyState: ReaderCardState = {
   elapsed_label: null,
   level: 0,
   check_microphone: false,
+  copy_only_restore: false,
+  pending_transcribe: false,
 };
 
 const ReaderCard: React.FC = () => {
@@ -97,7 +99,17 @@ const ReaderCard: React.FC = () => {
     if (state.status === "save-failed") return t("reader.saveFailed");
     if (state.status === "interrupted-saved")
       return t("reader.interruptedSaved");
-    if (state.status === "copy-only" || state.writable === false) {
+    if (state.status === "retry-transcribe" || state.pending_transcribe) {
+      return t("reader.retryTranscribeHint");
+    }
+    if (
+      state.copy_only_restore ||
+      state.status === "copy-only" ||
+      state.writable === false
+    ) {
+      if (state.copy_only_restore) {
+        return t("reader.restoreCopyOnly");
+      }
       if (shouldShowCandidateActions(state) && !shouldShowAdopt(state)) {
         return t("reader.copyOnly");
       }
@@ -192,6 +204,22 @@ const ReaderCard: React.FC = () => {
                 {t("reader.copySupplement")}
               </button>
             </div>
+          </div>
+        ) : null}
+        {state.pending_transcribe || state.status === "retry-transcribe" ? (
+          <div className="reader-actions">
+            <button
+              type="button"
+              onClick={() => {
+                if (!retryAllowed(retrying.current)) return;
+                retrying.current = true;
+                void invoke("reader_retry_transcribe").finally(() => {
+                  retrying.current = false;
+                });
+              }}
+            >
+              {t("reader.retryTranscribe")}
+            </button>
           </div>
         ) : null}
         {state.phase === "retry" ||

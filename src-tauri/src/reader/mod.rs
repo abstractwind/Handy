@@ -25,6 +25,7 @@ mod offset;
 mod pipeline;
 mod pointer;
 mod prompt;
+mod recover;
 mod selection;
 mod session;
 mod speech;
@@ -135,6 +136,9 @@ pub fn init(app: &AppHandle) {
     }
     app.manage(ReaderRuntime::new());
     card::create_card(app);
+    if let Some(store) = draft_store(app) {
+        recover::maintain(&store);
+    }
 }
 
 pub fn is_reader_binding(id: &str) -> bool {
@@ -776,7 +780,17 @@ fn finish_follow_up_recording(app: &AppHandle) {
             .unwrap_or_else(|e| e.into_inner()) = Some(samples.clone());
         if let Some(store) = draft_store(app) {
             let _ = store.write_temp_audio(samples);
+            let id = runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .draft_id()
+                .to_string();
+            if !id.is_empty() {
+                let _ = recover::write_round_audio(&store, &id, samples);
+            }
         }
+        persist_active_round(app, true, false, false);
     }
 
     let app = app.clone();
@@ -919,9 +933,23 @@ async fn complete_follow_up_after_transcript(app: &AppHandle, turn: FollowUpTurn
                     .unwrap_or_else(|e| e.into_inner())
                     .mark_retryable();
             }
+            persist_active_round(app, false, true, false);
             publish_status(app, Some("save-failed"));
         }
         PipelineDecision::Request(saved) => {
+            persist_active_round(app, false, true, false);
+            let round_id = app
+                .try_state::<ReaderRuntime>()
+                .map(|runtime| {
+                    runtime
+                        .session
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .draft_id()
+                        .to_string()
+                })
+                .unwrap_or_default();
+            recover::clear_round_audio(&store, &round_id);
             if interrupted || !interrupt_still_current(app, interrupt_token) {
                 if let Some(runtime) = app.try_state::<ReaderRuntime>() {
                     runtime
@@ -1050,6 +1078,7 @@ async fn ask_model(
                 .unwrap_or_else(|e| e.into_inner())
                 .apply_reply(token, parsed.reply, candidate);
             if accepted {
+                persist_active_round(app, false, false, false);
                 publish(app);
             }
         }
@@ -1065,6 +1094,7 @@ async fn ask_model(
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .mark_retryable();
+                persist_active_round(app, false, true, false);
                 publish_status(app, Some("retry"));
             } else {
                 publish_status(app, Some("model-failed"));
@@ -1128,8 +1158,90 @@ fn draft_store(app: &AppHandle) -> Option<DraftStore> {
         .ok()?
         .join("reader-drafts");
     let store = DraftStore::new(dir);
+    recover::maintain(&store);
     *runtime.drafts.lock().unwrap_or_else(|e| e.into_inner()) = Some(store.clone());
     Some(store)
+}
+
+fn session_draft(session: &ReaderSession) -> ReaderDraft {
+    ReaderDraft {
+        selection: session.selection().unwrap_or("").to_string(),
+        discussion: session
+            .reply()
+            .or(session.pinned_question())
+            .unwrap_or("")
+            .to_string(),
+        transcript: session.merged_supplement().unwrap_or_default(),
+        supplements: session.supplements().to_vec(),
+        candidate: session.candidate().map(str::to_string),
+    }
+}
+
+fn persist_active_round(
+    app: &AppHandle,
+    pending_transcribe: bool,
+    pending_request: bool,
+    write_unconfirmed: bool,
+) -> bool {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return false;
+    };
+    let (id, generation, draft) = {
+        let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+        (
+            session.draft_id().to_string(),
+            session.generation(),
+            session_draft(&session),
+        )
+    };
+    if id.is_empty() {
+        return false;
+    }
+    let Some(store) = draft_store(app) else {
+        return false;
+    };
+    if recover::late_upsert_blocked(&store, &id, generation) {
+        recover::clear_round_audio(&store, &id);
+        store.clear_temp_audio();
+        return false;
+    }
+    match recover::persist_round(
+        &store,
+        &id,
+        generation,
+        &draft,
+        pending_transcribe,
+        pending_request,
+        write_unconfirmed,
+    ) {
+        Some(record) => {
+            runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .set_generation(record.generation);
+            true
+        }
+        None => false,
+    }
+}
+
+fn complete_active_round(app: &AppHandle, reason: recover::CloseReason) {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return;
+    };
+    let id = runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .draft_id()
+        .to_string();
+    if id.is_empty() {
+        return;
+    }
+    if let Some(store) = draft_store(app) {
+        recover::complete(&store, &id, reason);
+    }
 }
 
 fn interrupt_reader_turn(app: &AppHandle) {
@@ -1207,7 +1319,17 @@ async fn preserve_interrupted_audio(
     if let Some(samples) = samples.as_ref() {
         if let Some(store) = draft_store(app) {
             let _ = store.write_temp_audio(samples);
+            let id = runtime
+                .session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .draft_id()
+                .to_string();
+            if !id.is_empty() {
+                let _ = recover::write_round_audio(&store, &id, samples);
+            }
         }
+        persist_active_round(app, true, false, false);
     }
     let spoken = match samples {
         Some(samples) if !samples.is_empty() && !digital_silence => {
@@ -1257,9 +1379,9 @@ fn preserve_transcript_without_request(
     };
     drop(session);
     if !draft.transcript.trim().is_empty() || draft.candidate.is_some() {
-        if let Some(store) = draft_store(app) {
-            let _ = store.persist_and_read_back(&draft);
-        }
+        persist_active_round(app, draft.transcript.trim().is_empty(), true, false);
+    } else {
+        persist_active_round(app, true, false, false);
     }
     runtime
         .session
@@ -1293,9 +1415,8 @@ fn save_idle_draft_if_needed(app: &AppHandle) {
         candidate: session.candidate().map(str::to_string),
     };
     drop(session);
-    if let Some(store) = draft_store(app) {
-        let _ = store.persist_and_read_back(&draft);
-    }
+    persist_active_round(app, false, false, false);
+    let _ = draft;
 }
 
 pub fn note_reader_levels(app: &AppHandle, levels: &[f32]) {
@@ -1337,6 +1458,15 @@ fn publish_status(app: &AppHandle, status: Option<&str>) {
         return;
     };
     let session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
+    let status = status.or_else(|| {
+        if session.pending_transcribe() {
+            Some("retry-transcribe")
+        } else if session.pending_request() {
+            Some("retry")
+        } else {
+            None
+        }
+    });
     let capture = runtime.capture.lock().unwrap_or_else(|e| e.into_inner());
     let snap = capture.snapshot();
     let capturing = session.reader_holds_capture();
@@ -1362,6 +1492,8 @@ fn publish_status(app: &AppHandle, status: Option<&str>) {
             },
             level: if capturing { snap.level } else { 0.0 },
             check_microphone: capturing && snap.check_microphone,
+            copy_only_restore: session.copy_only_restore(),
+            pending_transcribe: session.pending_transcribe(),
         },
     );
 }
@@ -1400,7 +1532,16 @@ pub fn reader_retry_follow_up(app: AppHandle) -> Result<(), String> {
         }
     }
     let store = draft_store(&app).ok_or_else(|| "draft missing".to_string())?;
-    let saved = store.read().ok_or_else(|| "draft missing".to_string())?;
+    let draft_id = runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .draft_id()
+        .to_string();
+    let saved = recover::get_record(&store, &draft_id)
+        .map(|record| record.draft)
+        .or_else(|| store.read())
+        .ok_or_else(|| "draft missing".to_string())?;
     if !retry_uses_saved_text(&saved, None) {
         runtime
             .retry
@@ -1471,7 +1612,7 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
     };
     let (token, candidate) = {
         let mut session = runtime.session.lock().unwrap_or_else(|e| e.into_inner());
-        if !session.writable() {
+        if session.copy_only_restore() || !session.writable() {
             publish_status(&app, Some("copy-only"));
             return Ok("copy-only".into());
         }
@@ -1507,6 +1648,7 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .mark_written(token);
+            complete_active_round(&app, recover::CloseReason::Adopted);
             publish_status(&app, Some("written"));
             hide_card(&app);
             runtime
@@ -1522,6 +1664,7 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .mark_write_unconfirmed(token);
+            persist_active_round(&app, false, false, true);
             publish_status(&app, Some("maybe-written"));
             show_card(&app, None);
             Ok("maybe-written".into())
@@ -1532,6 +1675,7 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .mark_write_unconfirmed(token);
+            persist_active_round(&app, false, false, true);
             publish_status(&app, Some("unconfirmed"));
             show_card(&app, None);
             Ok("unconfirmed".into())
@@ -1547,6 +1691,7 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .mark_write_unconfirmed(token);
+            persist_active_round(&app, false, false, true);
             publish_status(&app, Some("clipboard-unsafe"));
             show_card(&app, None);
             Ok("clipboard-unsafe".into())
@@ -1557,11 +1702,133 @@ pub fn reader_adopt_candidate(app: AppHandle) -> Result<String, String> {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .mark_write_unconfirmed(token);
+            persist_active_round(&app, false, false, true);
             publish_status(&app, Some("unconfirmed"));
             show_card(&app, None);
             Ok("unconfirmed".into())
         }
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn reader_list_recoverable(app: AppHandle) -> Result<Vec<recover::RecoverSummary>, String> {
+    if !is_active() {
+        return Ok(Vec::new());
+    }
+    Ok(draft_store(&app)
+        .map(|store| recover::list_recoverable(&store))
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn reader_delete_recoverable(app: AppHandle, id: String) -> Result<(), String> {
+    if !is_active() {
+        return Err("reader inactive".into());
+    }
+    let store = draft_store(&app).ok_or_else(|| "draft missing".to_string())?;
+    if recover::complete(&store, &id, recover::CloseReason::Deleted) {
+        Ok(())
+    } else {
+        Err("delete failed".into())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn reader_restore_draft(app: AppHandle, id: String) -> Result<(), String> {
+    if !is_active() {
+        return Err("reader inactive".into());
+    }
+    if reader_holds_mic() || reader_is_capturing(&app) {
+        return Err("recording".into());
+    }
+    let recording = app
+        .try_state::<Arc<AudioRecordingManager>>()
+        .map(|manager| manager.is_recording())
+        .unwrap_or(false);
+    if recording {
+        return Err("recording".into());
+    }
+    let store = draft_store(&app).ok_or_else(|| "draft missing".to_string())?;
+    let record = recover::get_record(&store, &id).ok_or_else(|| "draft missing".to_string())?;
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return Err("reader inactive".into());
+    };
+    runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .restore_from_draft(session::RestoreDraft {
+            draft_id: record.id.clone(),
+            generation: record.generation,
+            selection: record.draft.selection.clone(),
+            discussion: record.draft.discussion.clone(),
+            supplements: record.draft.supplements.clone(),
+            candidate: record.draft.candidate.clone(),
+            pending_transcribe: record.pending_transcribe,
+            pending_request: record.pending_request,
+        });
+    *runtime.target.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    publish_status(
+        &app,
+        Some(if record.pending_transcribe {
+            "retry-transcribe"
+        } else if record.pending_request {
+            "retry"
+        } else {
+            "copy-only"
+        }),
+    );
+    show_card(&app, None);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn reader_retry_transcribe(app: AppHandle) -> Result<(), String> {
+    let Some(runtime) = app.try_state::<ReaderRuntime>() else {
+        return Err("reader inactive".into());
+    };
+    if reader_holds_mic() || reader_is_capturing(&app) {
+        return Err("recording".into());
+    }
+    let id = runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .draft_id()
+        .to_string();
+    let store = draft_store(&app).ok_or_else(|| "draft missing".to_string())?;
+    let samples = recover::read_round_audio(&store, &id)
+        .or_else(|| crate::audio_toolkit::read_wav_samples(store.temp_audio_path()).ok())
+        .ok_or_else(|| "audio missing".to_string())?;
+    let tm = app.state::<Arc<TranscriptionManager>>();
+    let spoken = tm.transcribe(samples).unwrap_or_default();
+    if spoken.trim().is_empty() || speech::looks_like_no_speech(&spoken) {
+        return Err("empty speech".into());
+    }
+    runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .append_supplement(&spoken);
+    runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .mark_pending_transcribe(false);
+    runtime
+        .session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .mark_pending_request(true);
+    persist_active_round(&app, false, true, false);
+    recover::clear_round_audio(&store, &id);
+    store.clear_temp_audio();
+    publish_status(&app, Some("retry"));
+    Ok(())
 }
 
 #[cfg(test)]

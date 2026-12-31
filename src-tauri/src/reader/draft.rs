@@ -26,11 +26,29 @@ pub enum PersistOutcome {
 #[derive(Clone, Debug)]
 pub struct DraftStore {
     dir: PathBuf,
+    now_override_ms: Option<u64>,
 }
 
 impl DraftStore {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self {
+            dir,
+            now_override_ms: None,
+        }
+    }
+
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+
+    pub fn now_ms(&self) -> u64 {
+        self.now_override_ms.unwrap_or_else(super::recover::now_ms)
+    }
+
+    #[cfg(test)]
+    pub fn with_now(mut self, now_ms: u64) -> Self {
+        self.now_override_ms = Some(now_ms);
+        self
     }
 
     pub fn draft_path(&self) -> PathBuf {
@@ -83,6 +101,15 @@ impl DraftStore {
     #[cfg(test)]
     pub fn temp_audio_exists(&self) -> bool {
         self.temp_audio_path().exists()
+    }
+
+    #[cfg(test)]
+    pub fn write_round_audio_for_test(&self, id: &str, samples: &[f32]) -> io::Result<PathBuf> {
+        if super::recover::write_round_audio(self, id, samples) {
+            Ok(super::recover::round_audio_path(self.dir(), id))
+        } else {
+            Err(io::Error::other("round audio write failed"))
+        }
     }
 }
 

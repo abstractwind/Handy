@@ -996,7 +996,17 @@
     "mySupplement": "My supplement",
     "expand": "Expand",
     "collapse": "Collapse",
-    "copySupplement": "Copy supplement"
+    "copySupplement": "Copy supplement",
+    "recoverTitle": "Continue the last discussion",
+    "recoverRestore": "Restore",
+    "recoverDelete": "Delete",
+    "recoverPendingAdopt": "Waiting to adopt",
+    "recoverHasSupplement": "Has a supplement",
+    "recoverRetryTranscribe": "Retry transcription",
+    "recoverRetryRequest": "Retry the request",
+    "restoreCopyOnly": "This restored draft can only be copied. The original selection is no longer a write target.",
+    "retryTranscribe": "Retry transcription",
+    "retryTranscribeHint": "The recording is still on this Mac. Retry transcription when you are ready."
   },
   "notices": {
     "errorOne": "{{n}} error",

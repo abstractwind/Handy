@@ -51,6 +51,15 @@ assert.equal(
   false,
 );
 assert.equal(
+  shouldShowAdopt({
+    candidate: "Replacement draft",
+    phase: "reply",
+    writable: true,
+    copy_only_restore: true,
+  }),
+  false,
+);
+assert.equal(
   shouldShowCopy({
     candidate: "Replacement draft",
     phase: "reply",
